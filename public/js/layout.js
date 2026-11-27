@@ -1,4 +1,8 @@
 (function () {
+    // Número de WhatsApp en formato internacional, solo dígitos (54 = Argentina, 9 = celular, luego código de área y número sin el 15).
+    const WHATSAPP_NUMERO = '5493815294612';
+    const WHATSAPP_MENSAJE = 'Hola TecnoBasurin, quisiera hacer una consulta.';
+    const waLink = 'https://wa.me/' + WHATSAPP_NUMERO + '?text=' + encodeURIComponent(WHATSAPP_MENSAJE);
     const logueado = sessionStorage.getItem('userLoggedIn') === 'true';
     const pagina = location.pathname.split('/').pop() || 'index.html';
     const links = [
@@ -61,6 +65,7 @@
             <div class="footer-col"><h4>Contacto</h4><ul class="footer-info-list">
                 <li><strong>Correo:</strong> contacto@tecnobasurin.com</li>
                 <li><strong>Teléfono:</strong> +54 381 529-4612</li>
+                <li><strong>WhatsApp:</strong> <a href="${waLink}" target="_blank" rel="noopener" style="color:var(--accent-green);">Escribinos</a></li>
                 <li><strong>Dirección:</strong> Virgen de la Merced 232, San Miguel de Tucumán</li></ul></div>
             
             <!-- Columna Legal e integrada en todas las vistas -->
@@ -98,6 +103,21 @@
             </div>
         </div>
         <div id="cart-overlay" class="cart-overlay" onclick="toggleCart()"></div>`);
+
+    // Botón flotante de WhatsApp + estilos de los selectores del checkout (se inyectan acá para no tocar styles.css).
+    document.head.insertAdjacentHTML('beforeend', `<style>
+        .whatsapp-float { position: fixed; right: 22px; bottom: 22px; z-index: 9000; width: 56px; height: 56px; border-radius: 50%; background: #25D366; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(0,0,0,.35); transition: transform .15s; }
+        .whatsapp-float:hover { transform: scale(1.08); }
+        .whatsapp-float svg { width: 30px; height: 30px; fill: #fff; }
+        @media screen and (max-width: 768px) { .whatsapp-float { right: 14px; bottom: 14px; width: 52px; height: 52px; } }
+        .input-group select { width: 100%; background-color: #0a0f12; border: 1px solid rgba(255,255,255,0.08); padding: 12px 15px; border-radius: 8px; color: #fff; font-size: 14px; }
+        .input-group select:focus { outline: none; border-color: var(--accent-green); }
+        .input-group select:disabled { opacity: .55; cursor: not-allowed; }
+    </style>`);
+    document.body.insertAdjacentHTML('beforeend', `
+        <a class="whatsapp-float" href="${waLink}" target="_blank" rel="noopener" aria-label="Escribinos por WhatsApp" title="Escribinos por WhatsApp">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM8 11a1.3 1.3 0 1 1 0-2.600A1.3 1.3 0 0 1 8 11zm4 0a1.3 1.3 0 1 1 0-2.600A1.3 1.3 0 0 1 12 11zm4 0a1.3 1.3 0 1 1 0-2.600A1.3 1.3 0 0 1 16 11z"/></svg>
+        </a>`);
 
     if (typeof initCart === 'function') {
         initCart();

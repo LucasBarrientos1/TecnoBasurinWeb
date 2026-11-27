@@ -70,3 +70,14 @@ Al crear un pedido, el servidor envía un mail de confirmación al correo del so
 
 Variables opcionales: `SITE_URL` (dirección pública del sitio, para los enlaces; en Vercel agregala sin barra final) y `CONTACT_TO_EMAIL` (donde recibís los mensajes de contacto).
 Límites anti-abuso: 1 pedido de recuperación por correo por minuto y 1 mensaje de contacto por correo por minuto.
+
+## 9. Pagos con Mercado Pago (Checkout Pro, modo prueba)
+Flujo: el checkout crea el pedido (`reservado`) y redirige a Mercado Pago. Al pagar, Mercado Pago avisa al servidor (`POST /api/pagos/webhook`) y además la página `pago-resultado.html` confirma el pago contra Mercado Pago (`POST /api/pagos/confirmar`). Si el pago está aprobado y el importe coincide con el total del pedido, el pedido pasa a `confirmado` y el cliente recibe un mail. Es idempotente: no se manda el mail dos veces.
+1. Ejecutar **una vez** `migracion-pagos.sql` en Supabase (agrega `localidad`, `pago_id` y `pago_estado` a `pedidos`) **antes** de subir el servidor.
+2. Crear una aplicación en Mercado Pago Developers (Checkout Pro) y copiar el **Access Token de prueba** en la variable `MP_ACCESS_TOKEN` (local y Vercel).
+3. `SITE_URL` debe ser la dirección pública con **https**: sin https, Mercado Pago no devuelve al comprador al sitio ni manda el webhook (en `http://localhost` el pago funciona pero el pedido no se actualiza solo).
+Para pasar a cobros reales habría que usar las credenciales de producción.
+
+## 10. Direcciones (API Georef Argentina) y WhatsApp
+- El checkout carga provincias y localidades desde Georef (API oficial y gratuita) a través de `GET /api/georef/provincias` y `GET /api/georef/localidades?provincia=ID`. Si Georef no responde, los campos pasan a ser de texto y la compra no se bloquea.
+- El botón flotante de WhatsApp y el enlace del pie de página están en `public/js/layout.js`. El número se cambia en la constante `WHATSAPP_NUMERO` (formato internacional, solo dígitos).

@@ -48,7 +48,7 @@ const boton = (href, texto) =>
     `<p><a href="${esc(href)}" style="display:inline-block;background:#0a7a45;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:bold">${esc(texto)}</a></p>`;
 
 // ---- Reserva (compra simulada) ----
-function enviarReserva({ id, total, datos, lineas }) {
+function enviarReserva({ id, total, datos, lineas, sitio }) {
     const filas = lineas.map(l =>
         `<tr><td>${esc(l.nombre)} x${l.cantidad}</td><td style="text-align:right">$${ars(l.precio * l.cantidad)}</td></tr>`).join('');
     return enviarCorreo({
@@ -59,8 +59,10 @@ function enviarReserva({ id, total, datos, lineas }) {
             <p>Código de pedido: <b>${esc(id)}</b></p>
             <table width="100%" cellpadding="6">${filas}</table>
             <p style="font-size:18px"><b>Total: $${ars(total)} ARS</b></p>
-            <p>Entrega en: ${esc(datos.calle)}${datos.depto ? ' ' + esc(datos.depto) : ''}, ${esc(datos.provincia)} (CP ${esc(datos.cp)})</p>
-            <p style="color:#888;font-size:13px">Es una compra simulada: no se realizó ningún cobro.</p>`)
+            <p>Entrega en: ${esc(datos.calle)}${datos.depto ? ' ' + esc(datos.depto) : ''}, ${datos.localidad ? esc(datos.localidad) + ', ' : ''}${esc(datos.provincia)} (CP ${esc(datos.cp)})</p>
+            <p>Tu pedido queda <b>reservado</b> hasta que se acredite el pago con Mercado Pago. Si todavía no pagaste:</p>
+            ${sitio ? boton(sitio + '/pago-resultado.html?external_reference=' + encodeURIComponent(id), 'Pagar ahora') : ''}
+            <p style="color:#888;font-size:13px">Es una compra de demostración: el pago se hace en modo de prueba y no se cobra dinero real.</p>`)
     });
 }
 
@@ -148,4 +150,17 @@ function enviarEstadoPedido({ id, nombre, email, estado }) {
     });
 }
 
-module.exports = { enviarCorreo, enviarReserva, enviarBienvenida, enviarRecuperacion, enviarContrasenaCambiada, enviarContacto, enviarEstadoPedido };
+// ---- Pago aprobado (Mercado Pago) ----
+function enviarPagoAprobado({ id, nombre, email, total }) {
+    return enviarCorreo({
+        to: email, nombre,
+        subject: `Pago aprobado - Pedido ${id} - TecnoBasurin`,
+        html: plantilla(`
+            <h2>¡Pago aprobado!</h2>
+            <p>Hola ${esc(nombre)}, recibimos el pago de tu pedido <b>${esc(id)}</b> por <b>$${ars(total)} ARS</b>.</p>
+            <p>Tu pedido pasó a estado <b>confirmado</b>. Te vamos a avisar por este medio cuando sea enviado.</p>
+            <p style="color:#888;font-size:13px">Compra de demostración: el pago se realizó en modo de prueba y no se cobró dinero real.</p>`)
+    });
+}
+
+module.exports = { enviarCorreo, enviarReserva, enviarBienvenida, enviarRecuperacion, enviarContrasenaCambiada, enviarContacto, enviarEstadoPedido, enviarPagoAprobado };

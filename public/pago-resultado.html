@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TecnoBasurin - Resultado del pago</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+    <header id="site-header"></header>
+
+    <main class="dark-section" style="display: flex; justify-content: center; padding-top: 160px; padding-bottom: 80px;">
+        <div class="container" style="display: flex; justify-content: center;">
+            <div class="checkout-form-box" style="width: 100%; max-width: 480px; text-align: center;">
+                <div id="icono" style="font-size: 48px; margin-bottom: 15px;">⏳</div>
+                <h2 id="titulo" style="color: #fff; margin-bottom: 10px;">Verificando tu pago…</h2>
+                <p id="mensaje" style="color: var(--text-muted); font-size: 14px; line-height: 1.6; margin-bottom: 10px;">Un momento, estamos consultando a Mercado Pago.</p>
+                <p id="pedido" style="color: var(--text-bright-gray); font-size: 14px; margin-bottom: 25px;"></p>
+
+                <button type="button" id="btn-pagar" class="btn" style="width: 100%; margin-bottom: 15px;" hidden>Pagar ahora</button>
+                <a href="index.html" class="login-link-secondary">Volver al inicio</a>
+            </div>
+        </div>
+    </main>
+
+    <footer class="main-footer" id="site-footer"></footer>
+
+    <script>
+        const q = new URLSearchParams(location.search);
+        let pedidoId = q.get('external_reference') || '';
+        const paymentId = q.get('payment_id') || q.get('collection_id') || '';
+        const $ = id => document.getElementById(id);
+
+        function mostrar(icono, titulo, mensaje, conBotonPagar) {
+            $('icono').textContent = icono;
+            $('titulo').textContent = titulo;
+            $('mensaje').textContent = mensaje;
+            $('pedido').textContent = /^TB-[0-9A-F]{8}$/.test(pedidoId) ? 'Pedido: ' + pedidoId : '';
+            $('btn-pagar').hidden = !(conBotonPagar && /^TB-[0-9A-F]{8}$/.test(pedidoId));
+        }
+
+        function segunEstado(estado) {
+            if (estado === 'approved') {
+                mostrar('✅', '¡Pago aprobado!', 'Recibimos tu pago. Te enviamos la confirmación por correo y vamos a avisarte cuando tu pedido sea enviado.', false);
+            } else if (['pending', 'in_process', 'authorized'].includes(estado)) {
+                mostrar('🕒', 'Pago pendiente', 'Tu pago todavía se está procesando. Cuando se acredite te avisamos por correo.', false);
+            } else if (estado === 'monto_invalido') {
+                mostrar('⚠️', 'No pudimos validar el importe', 'Escribinos por WhatsApp o desde Contacto indicando tu número de pedido.', false);
+            } else {
+                mostrar('❌', 'El pago no se completó', 'Tu pedido sigue reservado. Podés intentar pagar de nuevo cuando quieras.', true);
+            }
+        }
+
+        $('btn-pagar').addEventListener('click', async () => {
+            $('btn-pagar').disabled = true;
+            try {
+                const { url } = await api('/pagos/preferencia', { method: 'POST', body: { pedido_id: pedidoId } });
+                location.href = url;
+            } catch (err) {
+                alert(err.message);
+                $('btn-pagar').disabled = false;
+            }
+        });
+
+        (async function () {
+            if (/^\d{1,20}$/.test(paymentId)) {
+                try {
+                    // El servidor le pregunta a Mercado Pago: no se confía en lo que dice la dirección de esta página.
+                    const r = await api('/pagos/confirmar', { method: 'POST', body: { payment_id: paymentId } });
+                    pedidoId = r.pedido;
+                    segunEstado(r.pago);
+                } catch (err) {
+                    mostrar('ℹ️', 'No pudimos verificar el pago ahora', 'Si pagaste, te vamos a avisar por correo apenas se acredite.', false);
+                }
+            } else if (/^TB-[0-9A-F]{8}$/.test(pedidoId)) {
+                mostrar('🧾', 'Tu pedido está reservado', 'Todavía no registramos el pago de este pedido. Podés pagarlo ahora con Mercado Pago.', true);
+            } else {
+                mostrar('❓', 'No encontramos tu pedido', 'El enlace no es válido. Si tenés dudas, escribinos desde la sección de contacto.', false);
+            }
+        })();
+    </script>
+
+    <script src="js/api.js"></script>
+    <script src="js/cart.js"></script>
+    <script src="js/layout.js"></script>
+</body>
+</html>

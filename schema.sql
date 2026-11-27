@@ -45,10 +45,13 @@ CREATE TABLE IF NOT EXISTS pedidos (
     email      TEXT NOT NULL,
     calle      TEXT NOT NULL,
     depto      TEXT,
+    localidad  TEXT,
     provincia  TEXT NOT NULL,
     cp         TEXT NOT NULL,
     total      NUMERIC(12,2) NOT NULL,
     estado     TEXT NOT NULL DEFAULT 'reservado',
+    pago_id     TEXT,                         -- id del pago en Mercado Pago
+    pago_estado TEXT,                         -- approved, pending, in_process, rejected...
     creado     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

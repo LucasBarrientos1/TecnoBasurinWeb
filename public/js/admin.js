@@ -22,10 +22,10 @@ async function cargarVentas() {
     $('admin-pedidos').innerHTML = pedidos.map(p => `<tr>
         <td><strong>${esc(p.id)}</strong></td>
         <td>${fecha(p.creado)}</td>
-        <td>${esc(p.nombre)}<br><small>${esc(p.email)} · ${esc(p.telefono)}<br>${esc(p.calle)}, ${esc(p.provincia)} (${esc(p.cp)})</small></td>
+        <td>${esc(p.nombre)}<br><small>${esc(p.email)} · ${esc(p.telefono)}<br>${esc(p.calle)}, ${p.localidad ? esc(p.localidad) + ', ' : ''}${esc(p.provincia)} (${esc(p.cp)})</small></td>
         <td>${p.items.map(i => `${esc(i.nombre)} x${esc(i.cantidad)}`).join('<br>')}</td>
         <td>${dinero(p.total)}</td>
-        <td><select class="admin-select" data-pedido="${esc(p.id)}">${estados.map(e => `<option value="${e}"${e === p.estado ? ' selected' : ''}>${e}</option>`).join('')}</select></td>
+        <td><select class="admin-select" data-pedido="${esc(p.id)}">${estados.map(e => `<option value="${e}"${e === p.estado ? ' selected' : ''}>${e}</option>`).join('')}</select><br><small>Pago: ${esc(p.pago_estado || 'sin pagar')}</small></td>
     </tr>`).join('') || '<tr><td colspan="6" class="panel-empty">Todavía no hay pedidos.</td></tr>';
 }
 

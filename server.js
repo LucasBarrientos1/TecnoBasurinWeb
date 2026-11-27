@@ -5,7 +5,8 @@ const crypto = require('crypto');
 const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { enviarReserva, enviarBienvenida, enviarRecuperacion, enviarContrasenaCambiada, enviarContacto, enviarEstadoPedido } = require('./mailer');
+const { enviarReserva, enviarBienvenida, enviarRecuperacion, enviarContrasenaCambiada, enviarContacto, enviarEstadoPedido, enviarPagoAprobado } = require('./mailer');
+const mercadopago = require('./mercadopago');
 
 const { DATABASE_URL, JWT_SECRET, DB_SSL, PORT = 3000 } = process.env;
 if (!DATABASE_URL || !JWT_SECRET) {
@@ -178,7 +179,7 @@ app.post('/api/pedidos', auth(false), wrap(async (req, res) => {
     const items = Array.isArray(req.body.items) ? req.body.items.slice(0, 20) : [];
     const datos = {
         nombre: str(s.nombre, 100), documento: str(s.documento, 30), telefono: str(s.telefono, 30), email: str(s.email, 150),
-        calle: str(e.calle, 150), depto: str(e.depto, 30), provincia: str(e.provincia, 60), cp: str(e.cp, 10)
+        calle: str(e.calle, 150), depto: str(e.depto, 30), localidad: str(e.localidad, 100), provincia: str(e.provincia, 60), cp: str(e.cp, 10)
     };
     if (!datos.nombre || !datos.documento || !datos.telefono || !emailOk(datos.email) || !datos.calle || !datos.provincia || !datos.cp) {
         return res.status(400).json({ error: 'Faltan datos obligatorios del pedido.' });
@@ -201,10 +202,10 @@ app.post('/api/pedidos', auth(false), wrap(async (req, res) => {
         }
         const id = 'TB-' + crypto.randomBytes(4).toString('hex').toUpperCase();
         await client.query(
-            `INSERT INTO pedidos (id, usuario_id, nombre, documento, telefono, email, calle, depto, provincia, cp, total)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+            `INSERT INTO pedidos (id, usuario_id, nombre, documento, telefono, email, calle, depto, localidad, provincia, cp, total)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
             [id, req.user ? req.user.id : null, datos.nombre, datos.documento, datos.telefono, datos.email,
-             datos.calle, datos.depto, datos.provincia, datos.cp, total]
+             datos.calle, datos.depto, datos.localidad, datos.provincia, datos.cp, total]
         );
         for (const l of lineas) {
             await client.query('INSERT INTO pedido_items (pedido_id, nombre, precio, cantidad) VALUES ($1,$2,$3,$4)', [id, l.nombre, l.precio, l.cantidad]);
@@ -212,7 +213,7 @@ app.post('/api/pedidos', auth(false), wrap(async (req, res) => {
         await client.query('COMMIT');
         // Mail de confirmación. En Vercel (serverless) hay que ESPERAR el envío antes de responder:
         // si se responde antes, la función puede congelarse y el mail no sale. Si falla, el pedido igual queda guardado.
-        try { await enviarReserva({ id, total, datos, lineas }); }
+        try { await enviarReserva({ id, total, datos, lineas, sitio: sitio() }); }
         catch (err) { console.error('Error enviando mail de reserva:', err); }
         res.status(201).json({ id, total });
     } catch (err) {
@@ -222,6 +223,100 @@ app.post('/api/pedidos', auth(false), wrap(async (req, res) => {
     } finally {
         client.release();
     }
+}));
+
+// ---------- direcciones: Georef Argentina (API oficial y gratuita) ----------
+// Se consulta desde el servidor (y no desde el navegador) para controlar los parámetros y poder cachear la respuesta.
+const GEOREF = 'https://apis.datos.gob.ar/georef/api/v2.0';
+async function georef(ruta) {
+    const r = await fetch(GEOREF + ruta, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error('Georef respondió ' + r.status);
+    return r.json();
+}
+
+app.get('/api/georef/provincias', wrap(async (req, res) => {
+    const d = await georef('/provincias?campos=id,nombre&orden=nombre&max=30');
+    res.set('Cache-Control', 'public, max-age=86400, s-maxage=86400');
+    res.json({ provincias: d.provincias.map(p => ({ id: p.id, nombre: p.nombre })) });
+}));
+
+app.get('/api/georef/localidades', wrap(async (req, res) => {
+    const prov = String(req.query.provincia || '');
+    if (!/^\d{2}$/.test(prov)) return res.status(400).json({ error: 'Provincia inválida.' });
+    const nombres = new Set();
+    let inicio = 0;
+    for (let i = 0; i < 4; i++) { // hasta 4 páginas de 5000 (alcanza para cualquier provincia)
+        const d = await georef(`/localidades?provincia=${prov}&campos=nombre&orden=nombre&max=5000&inicio=${inicio}`);
+        d.localidades.forEach(l => nombres.add(l.nombre));
+        inicio += d.cantidad;
+        if (!d.cantidad || inicio >= d.total) break;
+    }
+    res.set('Cache-Control', 'public, max-age=86400, s-maxage=86400');
+    res.json({ localidades: [...nombres].sort((a, b) => a.localeCompare(b, 'es')) });
+}));
+
+// ---------- pagos: Mercado Pago (Checkout Pro) ----------
+const ID_PEDIDO = /^TB-[0-9A-F]{8}$/;
+
+// Crea el link de pago de un pedido ya registrado. Devuelve { url }.
+app.post('/api/pagos/preferencia', wrap(async (req, res) => {
+    if (!mercadopago.configurado()) return res.status(503).json({ error: 'El pago online no está disponible en este momento.' });
+    const pedidoId = str(req.body.pedido_id, 30);
+    if (!ID_PEDIDO.test(pedidoId)) return res.status(400).json({ error: 'Pedido inválido.' });
+    const p = await pool.query('SELECT estado, pago_estado FROM pedidos WHERE id = $1', [pedidoId]);
+    if (!p.rows[0]) return res.status(404).json({ error: 'Pedido no encontrado.' });
+    if (p.rows[0].pago_estado === 'approved') return res.status(409).json({ error: 'Este pedido ya está pagado.' });
+    if (p.rows[0].estado === 'cancelado') return res.status(400).json({ error: 'Este pedido fue cancelado.' });
+    const items = await pool.query('SELECT nombre, precio, cantidad FROM pedido_items WHERE pedido_id = $1', [pedidoId]);
+    const url = await mercadopago.crearPreferencia({ pedidoId, items: items.rows, sitio: sitio() });
+    res.json({ url });
+}));
+
+// Consulta el pago a Mercado Pago y actualiza el pedido. Es idempotente: se puede llamar varias veces sin duplicar nada.
+async function aplicarPago(paymentId) {
+    const pago = await mercadopago.obtenerPago(paymentId);
+    const pedidoId = str(pago.external_reference, 64);
+    if (!ID_PEDIDO.test(pedidoId)) return null;
+    const cur = await pool.query('SELECT id, nombre, email, total FROM pedidos WHERE id = $1', [pedidoId]);
+    const ped = cur.rows[0];
+    if (!ped) return null;
+    const aprobado = pago.status === 'approved';
+    // El importe pagado tiene que coincidir con el total del pedido (que sale de la base, no del navegador).
+    if (aprobado && Math.abs(Number(pago.transaction_amount) - Number(ped.total)) > 0.01) {
+        console.error('Importe distinto al del pedido', pedidoId, pago.transaction_amount, ped.total);
+        return { pedido: pedidoId, pago: 'monto_invalido' };
+    }
+    const r = await pool.query(
+        `UPDATE pedidos
+         SET pago_id = $1, pago_estado = $2,
+             estado = CASE WHEN $3::boolean AND estado = 'reservado' THEN 'confirmado' ELSE estado END
+         WHERE id = $4 AND pago_estado IS DISTINCT FROM 'approved'
+         RETURNING id`,
+        [String(paymentId), String(pago.status), aprobado, pedidoId]);
+    if (aprobado && r.rowCount) { // rowCount 0 = ya estaba aprobado: no se manda el mail dos veces
+        await enviarPagoAprobado({ id: ped.id, nombre: ped.nombre, email: ped.email, total: ped.total });
+    }
+    return { pedido: pedidoId, pago: aprobado && !r.rowCount ? 'approved' : String(pago.status) };
+}
+
+// Al volver de Mercado Pago, la página de resultado confirma el pago contra Mercado Pago (no confía en la URL).
+app.post('/api/pagos/confirmar', wrap(async (req, res) => {
+    if (!mercadopago.configurado()) return res.status(503).json({ error: 'El pago online no está disponible en este momento.' });
+    const id = str(String(req.body.payment_id ?? ''), 20);
+    if (!/^\d{1,20}$/.test(id)) return res.status(400).json({ error: 'Pago inválido.' });
+    const r = await aplicarPago(id);
+    if (!r) return res.status(404).json({ error: 'No encontramos un pedido para ese pago.' });
+    res.json(r);
+}));
+
+// Aviso automático de Mercado Pago (webhook). Se vuelve a consultar el pago a Mercado Pago antes de usarlo.
+app.post('/api/pagos/webhook', wrap(async (req, res) => {
+    const tipo = req.body.type || req.query.type || req.query.topic;
+    const id = (req.body.data && req.body.data.id) || req.query['data.id'] || req.query.id;
+    if (tipo === 'payment' && mercadopago.configurado() && /^\d{1,20}$/.test(String(id))) {
+        await aplicarPago(String(id));
+    }
+    res.sendStatus(200);
 }));
 
 // ---------- panel (estado del dispositivo por usuario) ----------
@@ -314,7 +409,7 @@ app.get('/api/admin/ventas', requireAdmin, wrap(async (req, res) => {
                 COALESCE(SUM(total) FILTER (WHERE estado <> 'cancelado'), 0) AS total
          FROM pedidos`);
     const { rows } = await pool.query(
-        `SELECT p.id, p.nombre, p.email, p.telefono, p.calle, p.provincia, p.cp, p.total, p.estado, p.creado,
+        `SELECT p.id, p.nombre, p.email, p.telefono, p.calle, p.localidad, p.provincia, p.cp, p.total, p.estado, p.pago_estado, p.creado,
                 COALESCE(json_agg(json_build_object('nombre', i.nombre, 'cantidad', i.cantidad, 'precio', i.precio))
                          FILTER (WHERE i.id IS NOT NULL), '[]') AS items
          FROM pedidos p LEFT JOIN pedido_items i ON i.pedido_id = p.id
