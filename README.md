@@ -50,3 +50,10 @@ En el plan gratis Render "duerme" el servicio tras 15 min sin visitas; la primer
 1. Ejecutá `migracion-comunidad.sql` en Supabase (una sola vez) ANTES de subir el servidor nuevo: agrega la columna `avatar` a `usuarios`.
 2. En **Mi Panel** hay tres pestañas: *Mi contenedor*, *Comunidad* (totales, ranking y nuevos miembros) y *Mi perfil* (elegir foto entre 8 avatares predeterminados).
 3. Los avatares son archivos fijos en `public/Imagen/avatares/` (nadie sube imágenes). Para agregar uno: sumá el `.svg` ahí y su id a `AVATARES` en `server.js` y en `public/js/panel.js`.
+
+## 7. Correos de confirmación de reserva (Brevo)
+Al crear un pedido, el servidor envía un mail de confirmación al correo del solicitante (`mailer.js`). Se usa la **API HTTP de Brevo** porque los servicios en la nube suelen bloquear o limitar los puertos SMTP (Render gratis los bloquea), así que una API por HTTPS es más confiable que nodemailer con Gmail/Outlook. En Vercel el envío se espera antes de responder (serverless).
+1. Crear cuenta en brevo.com (plan gratis: 300 mails por día).
+2. **SMTP & API > API Keys**: generar una clave. **Senders**: agregar y verificar el correo remitente.
+3. Agregar en `.env` y en Vercel (*Project Settings > Environment Variables*, luego redesplegar): `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME`.
+4. Si faltan las variables, el pedido se guarda igual y se registra un aviso en la consola. Si el envío falla, tampoco se cancela el pedido.

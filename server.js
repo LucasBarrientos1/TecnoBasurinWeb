@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { enviarReserva } = require('./mailer');
 
 const { DATABASE_URL, JWT_SECRET, DB_SSL, PORT = 3000 } = process.env;
 if (!DATABASE_URL || !JWT_SECRET) {
@@ -154,6 +155,10 @@ app.post('/api/pedidos', auth(false), wrap(async (req, res) => {
             await client.query('INSERT INTO pedido_items (pedido_id, nombre, precio, cantidad) VALUES ($1,$2,$3,$4)', [id, l.nombre, l.precio, l.cantidad]);
         }
         await client.query('COMMIT');
+        // Mail de confirmación. En Vercel (serverless) hay que ESPERAR el envío antes de responder:
+        // si se responde antes, la función puede congelarse y el mail no sale. Si falla, el pedido igual queda guardado.
+        try { await enviarReserva({ id, total, datos, lineas }); }
+        catch (err) { console.error('Error enviando mail de reserva:', err); }
         res.status(201).json({ id, total });
     } catch (err) {
         await client.query('ROLLBACK');
