@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- El enlace trae un token: no se lo pasamos a otros sitios -->
+    <meta name="referrer" content="no-referrer">
+    <title>TecnoBasurin - Nueva Contraseña</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+    <header id="site-header"></header>
+
+    <main class="dark-section" style="display: flex; justify-content: center; padding-top: 160px; padding-bottom: 80px;">
+        <div class="container" style="display: flex; justify-content: center;">
+            <div class="checkout-form-box" style="width: 100%; max-width: 420px;">
+
+                <!-- Formulario -->
+                <div id="bloque-form">
+                    <h2 style="color: #fff; text-align: center; margin-bottom: 10px;">Nueva contraseña</h2>
+                    <p style="color: var(--text-muted); text-align: center; font-size: 14px; margin-bottom: 30px;">
+                        Elegí una contraseña de al menos 8 caracteres.
+                    </p>
+                    <form id="restablecerForm">
+                        <div class="input-group">
+                            <label>Nueva contraseña</label>
+                            <input type="password" id="pass1" required minlength="8" autocomplete="new-password" placeholder="••••••••">
+                        </div>
+                        <div class="input-group" style="margin-bottom: 25px;">
+                            <label>Repetí la contraseña</label>
+                            <input type="password" id="pass2" required minlength="8" autocomplete="new-password" placeholder="••••••••">
+                        </div>
+                        <button type="submit" id="btn-guardar" class="btn" style="width: 100%; margin-bottom: 20px;">Guardar contraseña</button>
+                    </form>
+                </div>
+
+                <!-- Enlace inválido (sin token) -->
+                <div id="bloque-invalido" style="display: none; text-align: center;">
+                    <h2 style="color: #fff; margin-bottom: 10px;">Enlace inválido</h2>
+                    <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 20px;">
+                        Este enlace no es válido o ya venció. Pedí uno nuevo.
+                    </p>
+                    <a href="recuperar.html" class="btn" style="display: inline-block;">Pedir un enlace nuevo</a>
+                </div>
+
+                <div class="login-actions-links" style="text-align: center; margin-top: 10px;">
+                    <a href="login.html" class="login-link-secondary">Volver al Iniciar Sesión</a>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="main-footer" id="site-footer"></footer>
+
+    <script>
+        const token = new URLSearchParams(location.search).get('token') || '';
+        if (!/^[0-9a-f]{64}$/.test(token)) {
+            document.getElementById('bloque-form').style.display = 'none';
+            document.getElementById('bloque-invalido').style.display = 'block';
+        }
+        document.getElementById('restablecerForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const p1 = document.getElementById('pass1').value;
+            const p2 = document.getElementById('pass2').value;
+            if (p1 !== p2) return alert('Las contraseñas no coinciden.');
+            const btn = document.getElementById('btn-guardar');
+            btn.disabled = true;
+            try {
+                await api('/restablecer', { method: 'POST', body: { token, password: p1 } });
+                alert('Contraseña cambiada. Ahora iniciá sesión con la nueva.');
+                location.href = 'login.html';
+            } catch (err) {
+                alert(err.message);
+                btn.disabled = false;
+            }
+        });
+    </script>
+
+    <script src="js/api.js"></script>
+    <script src="js/cart.js"></script>
+    <script src="js/layout.js"></script>
+</body>
+</html>

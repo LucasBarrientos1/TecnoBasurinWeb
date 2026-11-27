@@ -52,13 +52,13 @@
                 <h2 class="contact-title-main">FORMULARIO</h2>
                 <p class="contact-subtitle-main"><i>Si desea hacernos llegar alguna consulta, sugerencia o petición, no dude en llenar este formulario de contacto. Le contestaremos lo más rápidamente posible.</i></p>
                 
-                <form class="clean-contact-form" onsubmit="alert('Mensaje enviado con éxito');">
-                    <input type="text" placeholder="Su nombre" required>
-                    <input type="email" placeholder="Email" required>
-                    <input type="text" placeholder="Tema">
-                    <textarea placeholder="Su mensaje" rows="6" required></textarea>
+                <form class="clean-contact-form" id="contactoForm">
+                    <input type="text" id="c-nombre" placeholder="Su nombre" required maxlength="100">
+                    <input type="email" id="c-email" placeholder="Email" required maxlength="150">
+                    <input type="text" id="c-tema" placeholder="Tema" maxlength="150">
+                    <textarea id="c-mensaje" placeholder="Su mensaje" rows="6" required maxlength="2000"></textarea>
                     
-                    <button type="submit" class="btn btn-submit-contact">ENVIAR MENSAJE</button>
+                    <button type="submit" id="c-enviar" class="btn btn-submit-contact">ENVIAR MENSAJE</button>
                 </form>
             </div>
 
@@ -67,6 +67,24 @@
 
     <footer class="main-footer" id="site-footer"></footer>
 
+    <script>
+        document.getElementById('contactoForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('c-enviar');
+            btn.disabled = true;
+            try {
+                await api('/contacto', { method: 'POST', body: {
+                    nombre: document.getElementById('c-nombre').value,
+                    email: document.getElementById('c-email').value,
+                    tema: document.getElementById('c-tema').value,
+                    mensaje: document.getElementById('c-mensaje').value
+                }});
+                alert('Mensaje enviado con éxito. Te enviamos una copia por correo.');
+                e.target.reset();
+            } catch (err) { alert(err.message); }
+            btn.disabled = false;
+        });
+    </script>
     <script src="js/api.js"></script>
 <script src="js/cart.js"></script>
 <script src="js/layout.js"></script></body>

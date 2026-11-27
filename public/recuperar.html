@@ -38,7 +38,7 @@
                     <div style="font-size: 48px; margin-bottom: 15px;">📩</div>
                     <h2 style="color: var(--accent-green); margin-bottom: 10px;">¡Correo Enviado!</h2>
                     <p style="color: var(--text-bright-gray); font-size: 14px; line-height: 1.6; margin-bottom: 20px;">
-                        Las instrucciones de recuperación fueron enviadas con éxito a <br>
+                        Si ese correo está registrado, te enviamos las instrucciones de recuperación a <br>
                         <strong id="display-target-email" style="color: #fff;"></strong>.
                     </p>
                     <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 25px;">
@@ -46,7 +46,7 @@
                     </p>
                     
                     <!-- Opción de Reenvío con interacción -->
-                    <button type="button" class="btn" onclick="reenviarCorreo()" style="width: 100%; background-color: #0b1318; border: 1px solid var(--accent-green); color: var(--accent-green); margin-bottom: 20px;">
+                    <button type="button" id="btn-reenviar" class="btn" onclick="reenviarCorreo()" style="width: 100%; background-color: #0b1318; border: 1px solid var(--accent-green); color: var(--accent-green); margin-bottom: 20px;">
                         Reenviar correo de instrucciones
                     </button>
                 </div>
@@ -64,21 +64,57 @@
     <footer class="main-footer" id="site-footer"></footer>
 
     <script>
-        // Al presionar enviar por primera vez
-        function ejecutarRecuperacion(e) {
-            e.preventDefault();
-            
-            const emailInput = document.getElementById('recovery-email').value;
-            document.getElementById('display-target-email').innerText = emailInput;
+        const TIEMPO_REENVIO = 60; // segundos (el servidor también limita 1 pedido por minuto)
+        let temporizador = null;
 
-            // Transición de bloques simulando el procesamiento
-            document.getElementById('form-recovery-block').style.display = 'none';
-            document.getElementById('success-recovery-block').style.display = 'block';
+        async function pedirEnlace(email) {
+            await api('/recuperar', { method: 'POST', body: { email } });
         }
 
-        // Lógica interactiva si presionan el botón de reenviar
-        function reenviarCorreo() {
-            alert("🔄 Procesando reenvío... Se ha enviado un nuevo enlace de recuperación a tu casilla.");
+        function iniciarEspera() {
+            const btn = document.getElementById('btn-reenviar');
+            let restante = TIEMPO_REENVIO;
+            btn.disabled = true;
+            clearInterval(temporizador);
+            temporizador = setInterval(() => {
+                restante--;
+                if (restante <= 0) {
+                    clearInterval(temporizador);
+                    btn.disabled = false;
+                    btn.textContent = 'Reenviar correo de instrucciones';
+                } else {
+                    btn.textContent = 'Podés reenviar en ' + restante + ' s';
+                }
+            }, 1000);
+            btn.textContent = 'Podés reenviar en ' + restante + ' s';
+        }
+
+        // Al presionar enviar por primera vez
+        async function ejecutarRecuperacion(e) {
+            e.preventDefault();
+            const email = document.getElementById('recovery-email').value.trim();
+            const boton = e.target.querySelector('button[type="submit"]');
+            boton.disabled = true;
+            try {
+                await pedirEnlace(email);
+                document.getElementById('display-target-email').innerText = email;
+                document.getElementById('form-recovery-block').style.display = 'none';
+                document.getElementById('success-recovery-block').style.display = 'block';
+                iniciarEspera();
+            } catch (err) {
+                alert(err.message);
+                boton.disabled = false;
+            }
+        }
+
+        // Botón de reenviar
+        async function reenviarCorreo() {
+            const email = document.getElementById('display-target-email').innerText;
+            try {
+                await pedirEnlace(email);
+                alert('Listo: si el correo está registrado, te enviamos un nuevo enlace.');
+                iniciarEspera();
+            } catch (err) { alert(err.message); }
         }
     </script>
     

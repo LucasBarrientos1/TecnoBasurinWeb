@@ -57,3 +57,16 @@ Al crear un pedido, el servidor envía un mail de confirmación al correo del so
 2. **SMTP & API > API Keys**: generar una clave. **Senders**: agregar y verificar el correo remitente.
 3. Agregar en `.env` y en Vercel (*Project Settings > Environment Variables*, luego redesplegar): `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME`.
 4. Si faltan las variables, el pedido se guarda igual y se registra un aviso en la consola. Si el envío falla, tampoco se cancela el pedido.
+
+## 8. Qué correos envía el sitio
+| Cuándo | A quién | Archivo / ruta |
+|---|---|---|
+| Se crea un pedido | Cliente | `POST /api/pedidos` |
+| Se registra una cuenta | Usuario nuevo | `POST /api/registro` |
+| Pide recuperar contraseña | Usuario (enlace de 1 hora, un solo uso) | `POST /api/recuperar` + `restablecer.html` |
+| Cambia la contraseña | Usuario (aviso) | `POST /api/restablecer` |
+| Completa el formulario de contacto | Equipo (con Reply-To al cliente) y copia al cliente | `POST /api/contacto` |
+| El admin cambia el estado de un pedido | Cliente | `PUT /api/admin/pedidos/:id/estado` |
+
+Variables opcionales: `SITE_URL` (dirección pública del sitio, para los enlaces; en Vercel agregala sin barra final) y `CONTACT_TO_EMAIL` (donde recibís los mensajes de contacto).
+Límites anti-abuso: 1 pedido de recuperación por correo por minuto y 1 mensaje de contacto por correo por minuto.

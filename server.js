@@ -5,13 +5,19 @@ const crypto = require('crypto');
 const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { enviarReserva } = require('./mailer');
+const { enviarReserva, enviarBienvenida, enviarRecuperacion, enviarContrasenaCambiada, enviarContacto, enviarEstadoPedido } = require('./mailer');
 
 const { DATABASE_URL, JWT_SECRET, DB_SSL, PORT = 3000 } = process.env;
 if (!DATABASE_URL || !JWT_SECRET) {
     console.error('Falta DATABASE_URL o JWT_SECRET en el archivo .env (mirá .env.example).');
     process.exit(1);
 }
+
+// Dirección pública del sitio, usada en los enlaces de los mails. NO se arma con el encabezado Host de la petición
+// (podría falsificarse y mandar enlaces de recuperación a otro sitio). Definí SITE_URL en producción.
+const sitio = () => (process.env.SITE_URL
+    || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? 'https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL : `http://localhost:${PORT}`)
+).replace(/\/+$/, '');
 
 const pool = new Pool({
     connectionString: DATABASE_URL,
@@ -71,6 +77,7 @@ app.post('/api/registro', wrap(async (req, res) => {
         if (e.code === '23505') return res.status(409).json({ error: 'Ese correo ya está registrado.' });
         throw e;
     }
+    await enviarBienvenida({ nombre, email, sitio: sitio() });
     res.status(201).json({ ok: true });
 }));
 
@@ -87,20 +94,64 @@ app.post('/api/login', wrap(async (req, res) => {
 }));
 
 // ---------- recuperar contraseña ----------
-// Guarda la solicitud con un token de un solo uso (hasheado). El envío del mail queda pendiente (ver README).
+// Guarda la solicitud con un token de un solo uso (hasheado) y manda el enlace por mail.
+// La respuesta es siempre la misma, exista o no el correo (así no se puede averiguar quién tiene cuenta).
 app.post('/api/recuperar', wrap(async (req, res) => {
     const email = str(req.body.email, 150).toLowerCase();
     if (!emailOk(email)) return res.status(400).json({ error: 'Correo inválido.' });
-    const { rows } = await pool.query('SELECT id FROM usuarios WHERE email = $1', [email]);
-    const token = crypto.randomBytes(32).toString('hex');
+    // Anti-abuso: un pedido por minuto por correo (cuida tu cuota de mails y evita spamear a terceros).
+    const reciente = await pool.query(
+        `SELECT 1 FROM recuperaciones WHERE email = $1 AND creado > now() - interval '1 minute' LIMIT 1`, [email]);
+    if (!reciente.rowCount) {
+        const { rows } = await pool.query('SELECT id, nombre FROM usuarios WHERE email = $1', [email]);
+        const token = crypto.randomBytes(32).toString('hex');
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        if (rows[0]) await pool.query('UPDATE recuperaciones SET usado = true WHERE usuario_id = $1 AND usado = false', [rows[0].id]);
+        await pool.query(
+            `INSERT INTO recuperaciones (usuario_id, email, token_hash, expira)
+             VALUES ($1,$2,$3, now() + interval '1 hour')`,
+            [rows[0] ? rows[0].id : null, email, tokenHash]
+        );
+        if (rows[0]) {
+            await enviarRecuperacion({ nombre: rows[0].nombre, email, enlace: `${sitio()}/restablecer.html?token=${token}` });
+        }
+    }
+    res.json({ ok: true });
+}));
+
+// Cambia la contraseña usando el token del mail. El token se consume (un solo uso) dentro de una transacción.
+app.post('/api/restablecer', wrap(async (req, res) => {
+    const token = str(req.body.token, 200);
+    const password = typeof req.body.password === 'string' ? req.body.password : '';
+    if (!/^[0-9a-f]{64}$/.test(token)) return res.status(400).json({ error: 'El enlace es inválido o venció. Pedí uno nuevo.' });
+    if (password.length < 8) return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres.' });
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    await pool.query(
-        `INSERT INTO recuperaciones (usuario_id, email, token_hash, expira)
-         VALUES ($1,$2,$3, now() + interval '1 hour')`,
-        [rows[0] ? rows[0].id : null, email, tokenHash]
-    );
-    // TODO: enviar `token` por mail (nodemailer). Nunca devolverlo en la respuesta.
-    res.json({ ok: true }); // misma respuesta exista o no el correo
+    const hash = await bcrypt.hash(password, 10);
+
+    const client = await pool.connect();
+    let usuario;
+    try {
+        await client.query('BEGIN');
+        const t = await client.query(
+            `UPDATE recuperaciones SET usado = true
+             WHERE token_hash = $1 AND usado = false AND expira > now() AND usuario_id IS NOT NULL
+             RETURNING usuario_id`, [tokenHash]);
+        if (!t.rowCount) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'El enlace es inválido o venció. Pedí uno nuevo.' });
+        }
+        const u = await client.query('UPDATE usuarios SET password_hash = $1 WHERE id = $2 RETURNING nombre, email', [hash, t.rows[0].usuario_id]);
+        await client.query('UPDATE recuperaciones SET usado = true WHERE usuario_id = $1 AND usado = false', [t.rows[0].usuario_id]);
+        await client.query('COMMIT');
+        usuario = u.rows[0];
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
+    await enviarContrasenaCambiada({ nombre: usuario.nombre, email: usuario.email, sitio: sitio() });
+    res.json({ ok: true });
 }));
 
 // ---------- contacto ----------
@@ -110,7 +161,11 @@ app.post('/api/contacto', wrap(async (req, res) => {
     const tema = str(req.body.tema, 150);
     const mensaje = str(req.body.mensaje, 2000);
     if (!nombre || !emailOk(email) || !mensaje) return res.status(400).json({ error: 'Completá nombre, email y mensaje.' });
+    const reciente = await pool.query(
+        `SELECT 1 FROM contactos WHERE email = $1 AND creado > now() - interval '1 minute' LIMIT 1`, [email]);
+    if (reciente.rowCount) return res.status(429).json({ error: 'Ya recibimos tu mensaje. Esperá un minuto antes de enviar otro.' });
     await pool.query('INSERT INTO contactos (nombre, email, tema, mensaje) VALUES ($1,$2,$3,$4)', [nombre, email, tema, mensaje]);
+    await enviarContacto({ nombre, email, tema, mensaje });
     res.status(201).json({ ok: true });
 }));
 
@@ -270,8 +325,15 @@ app.get('/api/admin/ventas', requireAdmin, wrap(async (req, res) => {
 app.put('/api/admin/pedidos/:id/estado', requireAdmin, wrap(async (req, res) => {
     const estado = req.body.estado;
     if (!ESTADOS_PEDIDO.includes(estado)) return res.status(400).json({ error: 'Estado inválido.' });
-    const r = await pool.query('UPDATE pedidos SET estado = $1 WHERE id = $2', [estado, str(req.params.id, 30)]);
+    const r = await pool.query(
+        `UPDATE pedidos p SET estado = $1
+         FROM (SELECT id, estado AS anterior FROM pedidos WHERE id = $2) o
+         WHERE p.id = o.id
+         RETURNING p.id, p.nombre, p.email, o.anterior`, [estado, str(req.params.id, 30)]);
     if (!r.rowCount) return res.status(404).json({ error: 'Pedido no encontrado.' });
+    if (r.rows[0].anterior !== estado) { // solo avisa si el estado realmente cambió
+        await enviarEstadoPedido({ id: r.rows[0].id, nombre: r.rows[0].nombre, email: r.rows[0].email, estado });
+    }
     res.json({ ok: true });
 }));
 
