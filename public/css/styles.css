@@ -1354,3 +1354,202 @@ nav ul li a, .user-welcome { white-space: nowrap; }
     .admin-filtros label { justify-content: space-between; }
     .paginacion { gap: 8px; font-size: 13px; }
 }
+
+/* ==========================================================================
+   FORMULARIO DE RESERVA (checkout.html)
+   Antes estos estilos estaban escritos dentro del HTML, por eso no se podían
+   adaptar al celular. Ahora viven acá y se ajustan con las media queries de abajo.
+   ========================================================================== */
+.checkout-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); /* minmax(0, …) evita que un texto largo ensanche la columna */
+    gap: 40px;
+    margin-top: 30px;
+    align-items: start;
+}
+.checkout-form-box#checkout-form { padding: 35px; border-radius: 20px; }
+.checkout-summary-box {
+    background-color: var(--card-bg-dark);
+    padding: 30px;
+    border-radius: 20px;
+    border: 1px solid rgba(0, 255, 127, 0.15);
+    position: sticky;
+    top: 110px; /* queda fija al hacer scroll, por debajo del encabezado */
+}
+.checkout-step {
+    color: var(--accent-green);
+    font-size: 18px;
+    margin: 30px 0 20px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(0, 255, 127, 0.2);
+}
+.checkout-step:first-of-type { margin-top: 0; }
+/* Dos campos por fila; cuando no entran, cada uno pasa a ocupar toda la fila */
+.input-row { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.input-row > .input-group { flex: 1 1 220px; min-width: 0; }
+.input-row--calle > .input-group:last-child { flex: 0 1 140px; }  /* Piso/Depto más angosto que la calle */
+.input-group--corto { max-width: 260px; }
+.checkout-nota { color: var(--text-muted); font-size: 14px; line-height: 1.6; margin-bottom: 10px; }
+.checkout-nota--chica { font-size: 13px; }
+.checkout-nota strong { color: #fff; }
+.checkout-submit { width: 100%; margin-top: 30px; font-size: 18px; padding: 15px; border-radius: 10px; }
+
+/* Resumen del pedido (lo arma checkout.js) */
+.summary-title { color: #fff; margin-bottom: 20px; font-size: 20px; }
+.summary-empty { color: var(--text-muted); margin-bottom: 20px; }
+.summary-row {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+    margin-bottom: 15px; padding-bottom: 15px; border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.summary-item { color: var(--text-muted); overflow-wrap: anywhere; }
+.summary-price { color: #fff; font-weight: 600; white-space: nowrap; }
+.summary-envio { color: var(--accent-green); border-bottom: none; padding-bottom: 0; }
+.summary-total {
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px;
+    font-size: clamp(18px, 4.5vw, 22px); font-weight: 700; color: #fff;
+    margin-top: 20px; padding-top: 15px; border-top: 2px dashed rgba(0, 255, 127, 0.3);
+}
+
+/* Mensajes de ayuda, errores y estados de validación */
+.form-aviso { color: var(--text-muted); font-size: 13px; margin-bottom: 18px; }
+.req { color: #ff6b6b; }
+.field-hint { color: var(--text-muted); font-size: 12px; line-height: 1.4; }
+.field-error { color: #ff6b6b; font-size: 12.5px; line-height: 1.4; min-height: 0; }
+.field-error:empty { display: none; }
+.has-error .field-hint { display: none; }               /* si hay error, el error reemplaza a la ayuda */
+.input-group input.is-invalid, .input-group select.is-invalid {
+    border-color: #ff4d4d !important;
+    background-color: rgba(255, 77, 77, 0.06) !important;
+}
+.input-group input.is-invalid:focus, .input-group select.is-invalid:focus { box-shadow: 0 0 0 3px rgba(255, 77, 77, 0.2); }
+.input-group input.is-valid, .input-group select.is-valid { border-color: rgba(0, 255, 127, 0.45) !important; }
+.form-resumen-error {
+    margin-top: 24px; padding: 12px 14px; border-radius: 8px;
+    border-left: 4px solid #ff4d4d; background: rgba(255, 77, 77, 0.08);
+    color: #ffb3b3; font-size: 14px;
+}
+.form-resumen-error + .checkout-submit { margin-top: 14px; }
+
+/* ==========================================================================
+   AJUSTES RESPONSIVOS GENERALES (todas las pantallas)
+   ========================================================================== */
+
+/* Títulos que se achican solos según el ancho de la pantalla (mínimo, ideal, máximo) */
+.section-title { font-size: clamp(26px, 5.5vw, 38px); overflow-wrap: break-word; }
+.hero-title { font-size: clamp(30px, 7.5vw, 48px); }
+.hero-subtitle { font-size: clamp(16px, 2.6vw, 18px); }
+.contact-title-main { font-size: clamp(22px, 5vw, 26px); }
+
+/* Los bloques que pedían 300-320 px como mínimo desbordaban en celulares chicos (320-360 px):
+   ahora piden ese mínimo "o el 100% del espacio disponible", lo que sea menor. */
+.hero-content, .hero-image { min-width: min(300px, 100%); }
+.product-media-block, .product-info-block,
+.contact-info-side, .contact-form-side,
+.faq-column { min-width: min(320px, 100%); }
+.about-mv-grid .about-card { min-width: min(300px, 100%); }
+.legal-grid { grid-template-columns: 280px minmax(0, 1fr); }
+.panel-stats, .panel-grid { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+.values-grid { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+.proto-grid { grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
+.panel-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+
+/* Textos largos sin espacios (correos, códigos) se cortan en lugar de romper el ancho */
+.contact-info-text, .contact-mail-link, .legal-card p, .panel-table td small { overflow-wrap: anywhere; }
+
+/* Selectores con la misma apariencia que los campos de texto y con flecha propia */
+.input-group select {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2300ff7f' stroke-width='2'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    padding-right: 38px !important;
+    text-overflow: ellipsis;
+}
+
+/* Pestañas del panel y de administración: si no entran en una fila, pasan a la siguiente */
+.admin-tabs, .panel-tabs { flex-wrap: wrap; }
+
+/* Carrito lateral: nunca más ancho que la pantalla, y oculto del todo cuando está cerrado
+   (antes asomaba por el costado en celulares de menos de 400 px). */
+.cart-sidebar {
+    width: min(380px, 100vw);
+    right: 0 !important;
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform 0.3s ease-in-out, visibility 0s linear 0.3s;
+}
+.cart-sidebar.active {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.3s ease-in-out, visibility 0s;
+}
+
+/* Tablas: en pantallas chicas se desplazan de costado dentro de su caja (no toda la página) */
+.panel-table-wrap { -webkit-overflow-scrolling: touch; }
+.panel-table th { white-space: nowrap; }
+
+/* Tablet y celular grande: el formulario de reserva pasa a una sola columna
+   y el resumen se muestra primero, para ver el total antes de completar los datos. */
+@media screen and (max-width: 900px) {
+    .checkout-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .checkout-summary-box { position: static; order: -1; padding: 24px; }
+    .product-flex-layout { gap: 30px; }
+    .contact-layout { gap: 40px; }
+    .panel-cols { grid-template-columns: minmax(0, 1fr); }
+    .legal-grid { grid-template-columns: minmax(0, 1fr); }  /* índice arriba, texto abajo */
+}
+
+/* Celulares */
+@media screen and (max-width: 600px) {
+    /* La sección y el .container sumaban 40 px de margen por lado: se deja solo el del contenedor */
+    .main-container, .dark-section { padding-left: 0; padding-right: 0; padding-bottom: 40px; }
+    .container { padding: 0 16px; }
+
+    .section-subtitle { margin-bottom: 30px; font-size: 15px; }
+    .card-dark, .card-item, .legal-card, .about-card, .faq-item { padding: 22px 18px; }
+    .about-mv-grid .about-card { padding: 24px 20px; }
+    .legal-card { padding: 1.5rem 1.2rem; }
+    .faq-answer p { padding: 0 16px 16px 16px; }
+    .faq-question { padding: 16px; }
+
+    .checkout-form-box#checkout-form { padding: 22px 18px; border-radius: 14px; }
+    .checkout-summary-box { padding: 20px 18px; border-radius: 14px; }
+    .checkout-step { font-size: 16px; margin-top: 24px; }
+    .input-row--calle > .input-group:last-child,
+    .input-group--corto { flex-basis: 100%; max-width: none; }
+    .checkout-submit { font-size: 16px; }
+
+    /* Campos con letra de 16 px: con menos, iPhone hace zoom automático al tocarlos */
+    main .input-group input, main .input-group select, main .input-group textarea,
+    .clean-contact-form input, .clean-contact-form textarea, .admin-input, .admin-select { font-size: 16px; }
+
+    /* Botones del hero ocupan todo el ancho para que sean fáciles de tocar */
+    .hero-buttons .btn { flex: 1 1 100%; }
+    .hero-grid { gap: 24px; }
+    .main-project-logo { max-width: 240px; }
+
+    /* Estadísticas del panel de a dos por fila (eran una por pantalla) */
+    .panel-stats { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: 12px; }
+    .panel-stats .card-item { padding: 16px; }
+    .panel-stat { font-size: 24px; }
+    .admin-tab, .panel-tab { padding: 8px 14px; font-size: 13px; }
+    .panel-sim { padding: 16px; gap: 12px; }
+    .panel-sim .btn { flex: 1 1 auto; }
+    .avatar-grid { gap: 8px; }
+    .main-footer { margin-top: 40px; padding-top: 40px; }
+}
+
+/* Celulares muy chicos (iPhone SE y similares) */
+@media screen and (max-width: 380px) {
+    .header-action-group { gap: 8px; }
+    .btn-nav-login { padding: 6px 10px; font-size: 12px; }
+    .user-avatar { margin-right: 0; }
+    .avatar-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .summary-total { font-size: 18px; }
+}
+
+/* Quien prefiere menos movimiento (opción del sistema operativo) no ve animaciones */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

@@ -11,6 +11,11 @@ async function api(ruta, { method = 'GET', body, auth = false } = {}) {
     }
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && auth) { sessionStorage.clear(); location.href = 'login.html'; }
-    if (!res.ok) throw new Error(data.error || 'Error inesperado.');
+    if (!res.ok) {
+        // Además del mensaje, el error lleva la respuesta completa (ej: qué campo del formulario falló).
+        const err = new Error(data.error || 'Error inesperado.');
+        err.datos = data;
+        throw err;
+    }
     return data;
 }

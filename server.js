@@ -7,6 +7,8 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { enviarReserva, enviarBienvenida, enviarRecuperacion, enviarContrasenaCambiada, enviarContacto, enviarEstadoPedido, enviarPagoAprobado } = require('./mailer');
 const mercadopago = require('./mercadopago');
+// Mismas reglas de validación que usa el formulario de reserva en el navegador (un solo archivo para ambos lados).
+const { validarPedido } = require('./public/js/validaciones');
 
 const { DATABASE_URL, JWT_SECRET, DB_SSL, PORT = 3000 } = process.env;
 if (!DATABASE_URL || !JWT_SECRET) {
@@ -194,13 +196,17 @@ app.post('/api/pedidos', auth(false), wrap(async (req, res) => {
     const s = req.body.solicitante || {};
     const e = req.body.entrega || {};
     const items = Array.isArray(req.body.items) ? req.body.items.slice(0, 20) : [];
-    const datos = {
+    // Se revisan de nuevo todos los campos (DNI/CUIT, teléfono, código postal, etc.) aunque el navegador ya los haya validado:
+    // la API se puede llamar sin pasar por el formulario. Los valores quedan normalizados (ej: CUIT con guiones, teléfono con 10 dígitos).
+    const v = validarPedido({
         nombre: str(s.nombre, 100), documento: str(s.documento, 30), telefono: str(s.telefono, 30), email: str(s.email, 150),
         calle: str(e.calle, 150), depto: str(e.depto, 30), localidad: str(e.localidad, 100), provincia: str(e.provincia, 60), cp: str(e.cp, 10)
-    };
-    if (!datos.nombre || !datos.documento || !datos.telefono || !emailOk(datos.email) || !datos.calle || !datos.provincia || !datos.cp) {
-        return res.status(400).json({ error: 'Faltan datos obligatorios del pedido.' });
+    });
+    if (!v.ok) {
+        const [campo, mensaje] = Object.entries(v.errores)[0];
+        return res.status(400).json({ error: mensaje, campo, errores: v.errores });
     }
+    const datos = v.valores;
     if (!items.length) return res.status(400).json({ error: 'El carrito está vacío.' });
 
     const client = await pool.connect();

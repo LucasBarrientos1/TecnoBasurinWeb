@@ -15,86 +15,102 @@
             <h1 class="section-title">Formulario de Reserva Oficial</h1>
             <p class="section-subtitle">Completá la información requerida para procesar el envío de tu módulo de software y hardware.</p>
 
-            <div class="checkout-grid" style="display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 40px; margin-top: 30px; align-items: start;">
-                
-                <!-- Formulario de Datos -->
-                <form id="checkout-form" class="checkout-form-box" style="background-color: var(--card-bg-dark); padding: 35px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.05);">
-                    
+            <div class="checkout-grid">
+
+                <!-- Formulario de datos. "novalidate" desactiva los globos del navegador:
+                     los errores los muestra js/checkout.js debajo de cada campo, con las reglas de js/validaciones.js. -->
+                <form id="checkout-form" class="checkout-form-box" novalidate>
+
+                    <p class="form-aviso">Los campos marcados con <span class="req" aria-hidden="true">*</span> son obligatorios.</p>
+
                     <!-- Grupo 1: Datos Comprador -->
-                    <h3 style="color: var(--accent-green); margin-bottom: 20px; border-bottom: 1px solid rgba(0, 255, 127, 0.2); padding-bottom: 8px;">1. Datos del Solicitante</h3>
-                    <div class="input-row" style="display: flex; gap: 20px;">
-                        <div class="input-group" style="flex: 1;">
-                            <label>Nombre Completo</label>
-                            <input type="text" id="f-nombre" required maxlength="100" placeholder="Juan Pérez">
+                    <h3 class="checkout-step">1. Datos del Solicitante</h3>
+                    <div class="input-row">
+                        <div class="input-group">
+                            <label for="f-nombre">Nombre y apellido <span class="req" aria-hidden="true">*</span></label>
+                            <input type="text" id="f-nombre" name="nombre" required maxlength="100" autocomplete="name" autocapitalize="words" placeholder="Juan Pérez" aria-describedby="err-nombre">
+                            <small class="field-error" id="err-nombre" aria-live="polite"></small>
                         </div>
-                        <div class="input-group" style="flex: 1;">
-                            <label>DNI / CUIT</label>
-                            <input type="text" id="f-documento" required maxlength="30" placeholder="20-XXXXXXXX-9">
+                        <div class="input-group">
+                            <label for="f-documento">DNI o CUIT/CUIL <span class="req" aria-hidden="true">*</span></label>
+                            <input type="text" id="f-documento" name="documento" required maxlength="30" inputmode="numeric" autocomplete="off" placeholder="30.123.456 o 20-30123456-7" aria-describedby="hint-documento err-documento">
+                            <small class="field-hint" id="hint-documento">DNI de 7 u 8 números o CUIT/CUIL de 11.</small>
+                            <small class="field-error" id="err-documento" aria-live="polite"></small>
                         </div>
                     </div>
-                    <div class="input-row" style="display: flex; gap: 20px;">
-                        <div class="input-group" style="flex: 1;">
-                            <label>Teléfono de Contacto</label>
-                            <input type="tel" id="f-telefono" required maxlength="30" placeholder="381 XXXXXXX">
+                    <div class="input-row">
+                        <div class="input-group">
+                            <label for="f-telefono">Teléfono de contacto <span class="req" aria-hidden="true">*</span></label>
+                            <input type="tel" id="f-telefono" name="telefono" required maxlength="30" inputmode="tel" autocomplete="tel" placeholder="381 5294612" aria-describedby="hint-telefono err-telefono">
+                            <small class="field-hint" id="hint-telefono">Código de área + número. Podés incluir +54 9, 0 o 15.</small>
+                            <small class="field-error" id="err-telefono" aria-live="polite"></small>
                         </div>
-                        <div class="input-group" style="flex: 1;">
-                            <label>Correo Electrónico</label>
-                            <input type="email" id="f-email" required maxlength="150" placeholder="ejemplo@correo.com">
+                        <div class="input-group">
+                            <label for="f-email">Correo electrónico <span class="req" aria-hidden="true">*</span></label>
+                            <input type="email" id="f-email" name="email" required maxlength="150" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="ejemplo@correo.com" aria-describedby="err-email">
+                            <small class="field-error" id="err-email" aria-live="polite"></small>
                         </div>
                     </div>
 
                     <!-- Grupo 2: Envío Incluido -->
-                    <h3 style="color: var(--accent-green); margin-top: 30px; margin-bottom: 20px; border-bottom: 1px solid rgba(0, 255, 127, 0.2); padding-bottom: 8px;">2. Detalles de Entrega (Envío Bonificado)</h3>
-                    <div class="input-row" style="display: flex; gap: 20px;">
-                        <div class="input-group" style="flex: 1;">
-                            <label>Calle y Número</label>
-                            <input type="text" id="f-calle" required maxlength="150" placeholder="Av. Avellaneda 500">
+                    <h3 class="checkout-step">2. Detalles de Entrega (Envío Bonificado)</h3>
+                    <div class="input-row input-row--calle">
+                        <div class="input-group">
+                            <label for="f-calle">Calle y número <span class="req" aria-hidden="true">*</span></label>
+                            <input type="text" id="f-calle" name="calle" required maxlength="150" autocomplete="address-line1" placeholder="Av. Avellaneda 500" aria-describedby="err-calle">
+                            <small class="field-error" id="err-calle" aria-live="polite"></small>
                         </div>
-                        <div class="input-group" style="flex: 0.5;">
-                            <label>Piso/Depto</label>
-                            <input type="text" id="f-depto" maxlength="30" placeholder="2B">
-                        </div>
-                    </div>
-                    <div class="input-row" style="display: flex; gap: 20px;">
-                        <div class="input-group" style="flex: 1;">
-                            <label>Provincia</label>
-                            <select id="f-provincia" required><option value="">Cargando provincias…</option></select>
-                        </div>
-                        <div class="input-group" style="flex: 1;">
-                            <label>Localidad</label>
-                            <select id="f-localidad" required disabled><option value="">Elegí primero la provincia</option></select>
+                        <div class="input-group">
+                            <label for="f-depto">Piso/Depto</label>
+                            <input type="text" id="f-depto" name="depto" maxlength="30" autocomplete="address-line2" placeholder="2B" aria-describedby="err-depto">
+                            <small class="field-error" id="err-depto" aria-live="polite"></small>
                         </div>
                     </div>
-                    <div class="input-row" style="display: flex; gap: 20px;">
-                        <div class="input-group" style="flex: 1;">
-                            <label>Código Postal</label>
-                            <input type="text" id="f-cp" required maxlength="10" placeholder="4000">
+                    <div class="input-row">
+                        <div class="input-group">
+                            <label for="f-provincia">Provincia <span class="req" aria-hidden="true">*</span></label>
+                            <select id="f-provincia" name="provincia" required aria-describedby="err-provincia"><option value="">Cargando provincias…</option></select>
+                            <small class="field-error" id="err-provincia" aria-live="polite"></small>
                         </div>
-                        <div class="input-group" style="flex: 1;"></div>
+                        <div class="input-group">
+                            <label for="f-localidad">Localidad <span class="req" aria-hidden="true">*</span></label>
+                            <select id="f-localidad" name="localidad" required disabled aria-describedby="err-localidad"><option value="">Elegí primero la provincia</option></select>
+                            <small class="field-error" id="err-localidad" aria-live="polite"></small>
+                        </div>
+                    </div>
+                    <div class="input-row">
+                        <div class="input-group input-group--corto">
+                            <label for="f-cp">Código postal <span class="req" aria-hidden="true">*</span></label>
+                            <input type="text" id="f-cp" name="cp" required maxlength="10" autocomplete="postal-code" autocapitalize="characters" placeholder="4000" aria-describedby="hint-cp err-cp">
+                            <small class="field-hint" id="hint-cp">4 números o CPA completo (ej: T4000ABC).</small>
+                            <small class="field-error" id="err-cp" aria-live="polite"></small>
+                        </div>
                     </div>
 
                     <!-- Grupo 3: Pago con Mercado Pago -->
-                    <h3 style="color: var(--accent-green); margin-top: 30px; margin-bottom: 20px; border-bottom: 1px solid rgba(0, 255, 127, 0.2); padding-bottom: 8px;">3. Pago con Mercado Pago</h3>
-                    <p style="color: var(--text-muted); font-size: 14px; line-height: 1.6; margin-bottom: 10px;">
+                    <h3 class="checkout-step">3. Pago con Mercado Pago</h3>
+                    <p class="checkout-nota">
                         Al confirmar, te llevamos a Mercado Pago para completar el pago. Nosotros nunca vemos ni guardamos los datos de tu tarjeta.
                     </p>
-                    <p style="color: var(--text-muted); font-size: 13px;">
-                        Es una compra de demostración: el pago se hace en <strong style="color:#fff;">modo de prueba</strong> y no se cobra dinero real.
+                    <p class="checkout-nota checkout-nota--chica">
+                        Es una compra de demostración: el pago se hace en <strong>modo de prueba</strong> y no se cobra dinero real.
                     </p>
 
-                    <button type="submit" class="btn" style="width: 100%; margin-top: 30px; font-size: 18px; padding: 15px; border-radius: 10px;">Ir a pagar con Mercado Pago</button>
+                    <p class="form-resumen-error" id="checkout-errores" role="alert" hidden></p>
+                    <button type="submit" class="btn checkout-submit">Ir a pagar con Mercado Pago</button>
                 </form>
 
-                <div class="checkout-summary-box" id="checkout-summary" style="background-color: var(--card-bg-dark); padding: 30px; border-radius: 20px; border: 1px solid rgba(0, 255, 127, 0.15); position: sticky; top: 100px;"></div>
-</div>
-</div>
-</main>
+                <aside class="checkout-summary-box" id="checkout-summary" aria-label="Resumen del pedido"></aside>
+            </div>
+        </div>
+    </main>
 
     <footer class="main-footer" id="site-footer"></footer>
 
 <script src="js/api.js"></script>
 <script src="js/cart.js"></script>
 <script src="js/layout.js"></script>
+<script src="js/validaciones.js"></script>
 <script src="js/checkout.js"></script>
 <script src="js/panel.js"></script>
 </body>
