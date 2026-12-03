@@ -21,7 +21,7 @@ const guardar = () => {
 };
 const claseNivel = n => n >= 90 ? 'lleno' : n >= 70 ? 'alto' : 'ok';
 const hora = t => new Date(t).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
-const $ = id => document.getElementById(id);
+const byId = id => document.getElementById(id);
 
 function simularResiduo() {
     const c = COMPARTIMIENTOS[Math.floor(Math.random() * COMPARTIMIENTOS.length)];
@@ -42,13 +42,13 @@ function vaciar(id) {
 }
 
 function render() {
-    $('panel-title').textContent = 'Panel de ' + (sessionStorage.getItem('nombreUsuario') || 'usuario');
+    byId('panel-title').textContent = 'Panel de ' + (sessionStorage.getItem('nombreUsuario') || 'usuario');
 
-    $('panel-stats').innerHTML = [
+    byId('panel-stats').innerHTML = [
         [estado.total, 'residuos clasificados'], [estado.kg.toFixed(2) + ' kg', 'peso total'], [estado.recolecciones, 'recolecciones']
     ].map(([v, l]) => `<div class="card-item"><strong class="panel-stat">${v}</strong><span>${l}</span></div>`).join('');
 
-    $('panel-compartments').innerHTML = COMPARTIMIENTOS.map(c => {
+    byId('panel-compartments').innerHTML = COMPARTIMIENTOS.map(c => {
         const n = estado.niveles[c.id];
         return `<div class="card-item panel-comp ${claseNivel(n)}">
             <div class="panel-comp-head"><h4>${c.nombre}</h4><strong>${n}%</strong></div>
@@ -61,16 +61,16 @@ function render() {
         const n = estado.niveles[c.id];
         return `<div class="panel-alert ${claseNivel(n)}"><strong>${c.nombre} al ${n}%.</strong> ${n >= 90 ? 'Casi lleno: coordiná la recolección.' : 'Conviene programar un retiro pronto.'}</div>`;
     });
-    $('panel-alerts').innerHTML = alertas.join('') || '<p class="panel-empty">Sin alertas. Todos los compartimientos tienen espacio.</p>';
+    byId('panel-alerts').innerHTML = alertas.join('') || '<p class="panel-empty">Sin alertas. Todos los compartimientos tienen espacio.</p>';
 
-    $('panel-log').innerHTML = estado.eventos.map(e => `<tr><td>${hora(e.t)}</td><td>${e.tipo}</td><td>${e.peso} kg</td><td>${e.destino}</td></tr>`).join('')
+    byId('panel-log').innerHTML = estado.eventos.map(e => `<tr><td>${hora(e.t)}</td><td>${e.tipo}</td><td>${e.peso} kg</td><td>${e.destino}</td></tr>`).join('')
         || '<tr><td colspan="4" class="panel-empty">Todavía no hay residuos. Probá "Simular residuo".</td></tr>';
 }
 
 let timer = null;
-$('btn-sim').addEventListener('click', simularResiduo);
-$('btn-reset').addEventListener('click', () => { estado = estadoInicial(); guardar(); render(); });
-$('chk-auto').addEventListener('change', e => { clearInterval(timer); timer = e.target.checked ? setInterval(simularResiduo, 3000) : null; });
+byId('btn-sim').addEventListener('click', simularResiduo);
+byId('btn-reset').addEventListener('click', () => { estado = estadoInicial(); guardar(); render(); });
+byId('chk-auto').addEventListener('change', e => { clearInterval(timer); timer = e.target.checked ? setInterval(simularResiduo, 3000) : null; });
 cargarEstado().then(e => { estado = e; render(); });
 
 
@@ -82,12 +82,12 @@ let avatarActual = sessionStorage.getItem('avatarUsuario') || 'hoja';
 
 function pintarAvatar() {
     document.querySelectorAll('.user-avatar, #avatar-actual').forEach(img => { img.src = avatarSrc(avatarActual); });
-    $('avatar-nombre').textContent = (AVATARES.find(a => a[0] === avatarActual) || AVATARES[0])[1];
-    $('avatar-grid').innerHTML = AVATARES.map(([id, n]) => `<button type="button" class="avatar-opt${id === avatarActual ? ' activo' : ''}" data-avatar="${id}" aria-pressed="${id === avatarActual}">
+    byId('avatar-nombre').textContent = (AVATARES.find(a => a[0] === avatarActual) || AVATARES[0])[1];
+    byId('avatar-grid').innerHTML = AVATARES.map(([id, n]) => `<button type="button" class="avatar-opt${id === avatarActual ? ' activo' : ''}" data-avatar="${id}" aria-pressed="${id === avatarActual}">
         <img src="${avatarSrc(id)}" alt=""><span>${n}</span></button>`).join('');
 }
 
-$('avatar-grid').addEventListener('click', async e => {
+byId('avatar-grid').addEventListener('click', async e => {
     const b = e.target.closest('[data-avatar]');
     if (!b || b.dataset.avatar === avatarActual) return;
     const anterior = avatarActual;
@@ -107,24 +107,24 @@ $('avatar-grid').addEventListener('click', async e => {
 async function cargarComunidad() {
     try {
         const c = await api('/comunidad', { auth: true });
-        $('com-stats').innerHTML = [
+        byId('com-stats').innerHTML = [
             [c.miembros, 'miembros'], [c.totales.residuos, 'residuos clasificados entre todos'], [c.totales.kg.toFixed(2) + ' kg', 'reciclados por la comunidad']
         ].map(([v, l]) => `<div class="card-item"><strong class="panel-stat">${esc(v)}</strong><span>${l}</span></div>`).join('');
-        $('com-ranking').innerHTML = c.ranking.map(m => `<tr class="${m.soyYo ? 'rank-yo' : ''}">
+        byId('com-ranking').innerHTML = c.ranking.map(m => `<tr class="${m.soyYo ? 'rank-yo' : ''}">
             <td>${m.posicion}</td>
             <td><span class="com-miembro"><img class="com-avatar" src="${avatarSrc(m.avatar)}" alt=""> ${esc(m.nombre)}${m.soyYo ? ' <small>(vos)</small>' : ''}</span></td>
             <td>${m.residuos}</td><td>${m.kg.toFixed(2)} kg</td></tr>`).join('')
             || '<tr><td colspan="4" class="panel-empty">Todavía no hay miembros.</td></tr>';
-        $('com-posicion').textContent = c.miPosicion ? 'Estás en el puesto ' + c.miPosicion + ' de ' + c.miembros + '.' : '';
-        $('com-nuevos').innerHTML = c.nuevos.map(m => `<div class="com-nuevo${m.soyYo ? ' rank-yo' : ''}"><img class="com-avatar grande" src="${avatarSrc(m.avatar)}" alt=""><span>${esc(m.nombre)}</span></div>`).join('');
+        byId('com-posicion').textContent = c.miPosicion ? 'Estás en el puesto ' + c.miPosicion + ' de ' + c.miembros + '.' : '';
+        byId('com-nuevos').innerHTML = c.nuevos.map(m => `<div class="com-nuevo${m.soyYo ? ' rank-yo' : ''}"><img class="com-avatar grande" src="${avatarSrc(m.avatar)}" alt=""><span>${esc(m.nombre)}</span></div>`).join('');
     } catch (err) {
-        $('com-ranking').innerHTML = '<tr><td colspan="4" class="panel-empty">No se pudo cargar la comunidad.</td></tr>';
+        byId('com-ranking').innerHTML = '<tr><td colspan="4" class="panel-empty">No se pudo cargar la comunidad.</td></tr>';
     }
 }
 
 document.querySelectorAll('.panel-tab').forEach(btn => btn.addEventListener('click', () => {
     document.querySelectorAll('.panel-tab').forEach(b => b.classList.toggle('active', b === btn));
-    ['contenedor', 'comunidad', 'perfil'].forEach(t => { $('tab-' + t).hidden = btn.dataset.tab !== t; });
+    ['contenedor', 'comunidad', 'perfil'].forEach(t => { byId('tab-' + t).hidden = btn.dataset.tab !== t; });
     if (btn.dataset.tab === 'comunidad') cargarComunidad();
 }));
 
