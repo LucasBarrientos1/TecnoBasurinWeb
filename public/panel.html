@@ -21,6 +21,7 @@
         <div class="panel-tabs">
             <button class="panel-tab active" data-tab="contenedor">Mi contenedor</button>
             <button class="panel-tab" data-tab="comunidad">Comunidad</button>
+            <button class="panel-tab" data-tab="pedidos">Mis pedidos</button>
             <button class="panel-tab" data-tab="perfil">Mi perfil</button>
         </div>
 
@@ -64,11 +65,45 @@
             <div class="com-nuevos" id="com-nuevos"></div>
         </section>
 
+        <section id="tab-pedidos" hidden>
+            <h2 class="panel-h2">Mis pedidos</h2>
+            <p class="panel-empty" style="margin-bottom:12px;">Acá ves las reservas que hiciste con tu sesión iniciada. Mientras estén en estado "reservado" podés pagarlas o cancelarlas.</p>
+            <div class="panel-table-wrap"><table class="panel-table">
+                <thead><tr><th>Pedido</th><th>Fecha</th><th>Productos</th><th>Total</th><th>Estado</th><th>Acciones</th></tr></thead>
+                <tbody id="mis-pedidos"></tbody>
+            </table></div>
+        </section>
+
         <section id="tab-perfil" hidden>
             <h2 class="panel-h2">Tu foto de perfil</h2>
             <p class="panel-empty">Elegí una imagen. Se muestra en el menú y en la comunidad.</p>
             <div class="avatar-actual"><img id="avatar-actual" src="Imagen/avatares/hoja.svg" alt="Tu avatar actual"><strong id="avatar-nombre"></strong></div>
             <div class="avatar-grid" id="avatar-grid"></div>
+
+            <h2 class="panel-h2">Tus datos</h2>
+            <form id="form-datos" class="perfil-form">
+                <div class="input-group"><label for="perfil-nombre">Nombre</label><input type="text" id="perfil-nombre" maxlength="100" required></div>
+                <div class="input-group"><label for="perfil-email">Correo (no se puede cambiar)</label><input type="email" id="perfil-email" disabled></div>
+                <button type="submit" class="btn">Guardar nombre</button>
+                <p class="form-msg" id="msg-datos" role="status"></p>
+            </form>
+
+            <h2 class="panel-h2">Cambiar contraseña</h2>
+            <form id="form-password" class="perfil-form">
+                <div class="input-group"><label for="pw-actual">Contraseña actual</label><input type="password" id="pw-actual" autocomplete="current-password" required></div>
+                <div class="input-group"><label for="pw-nueva">Contraseña nueva (mínimo 8 caracteres)</label><input type="password" id="pw-nueva" autocomplete="new-password" minlength="8" required></div>
+                <div class="input-group"><label for="pw-repetir">Repetí la contraseña nueva</label><input type="password" id="pw-repetir" autocomplete="new-password" minlength="8" required></div>
+                <button type="submit" class="btn">Cambiar contraseña</button>
+                <p class="form-msg" id="msg-password" role="status"></p>
+            </form>
+
+            <h2 class="panel-h2">Eliminar mi cuenta</h2>
+            <form id="form-eliminar" class="perfil-form zona-peligro">
+                <p>Se borran tu cuenta, tu foto y los datos de tu panel. Tus pedidos se conservan como registro de ventas, sin vincularse a tu usuario. No se puede deshacer.</p>
+                <div class="input-group"><label for="del-password">Escribí tu contraseña para confirmar</label><input type="password" id="del-password" autocomplete="current-password" required></div>
+                <button type="submit" class="btn btn-danger">Eliminar mi cuenta</button>
+                <p class="form-msg" id="msg-eliminar" role="status"></p>
+            </form>
         </section>
     </div>
 </main>

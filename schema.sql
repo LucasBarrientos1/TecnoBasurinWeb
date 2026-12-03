@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS contactos (
 CREATE TABLE IF NOT EXISTS productos (
     id      SERIAL PRIMARY KEY,
     nombre  TEXT NOT NULL UNIQUE,
-    precio  NUMERIC(12,2) NOT NULL
+    precio  NUMERIC(12,2) NOT NULL,
+    activo  BOOLEAN NOT NULL DEFAULT true     -- desactivado = no se puede comprar (los pedidos viejos no cambian)
 );
 
 CREATE TABLE IF NOT EXISTS pedidos (
@@ -69,8 +70,20 @@ CREATE TABLE IF NOT EXISTS panel_estado (
     actualizado TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- OJO: el sitio muestra 140.000 ARS en producto.html pero cart.js usa 30000.
--- El servidor cobra el precio de ESTA tabla. Ajustalo al valor correcto:
+-- Registro de quién hizo cada cambio en la administración.
+CREATE TABLE IF NOT EXISTS auditoria (
+    id             SERIAL PRIMARY KEY,
+    usuario_id     INT REFERENCES usuarios(id) ON DELETE SET NULL,
+    usuario_nombre TEXT NOT NULL,
+    accion         TEXT NOT NULL,
+    detalle        TEXT,
+    creado         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS auditoria_creado_idx ON auditoria (creado DESC);
+CREATE INDEX IF NOT EXISTS pedidos_usuario_idx ON pedidos (usuario_id, creado DESC);
+CREATE INDEX IF NOT EXISTS pedidos_creado_idx  ON pedidos (creado DESC);
+
+-- El servidor cobra el precio de ESTA tabla (se puede cambiar desde Administración > Productos):
 INSERT INTO productos (nombre, precio)
 VALUES ('Contenedor Automatizado TecnoBasurin V1', 410000)
 ON CONFLICT (nombre) DO NOTHING;

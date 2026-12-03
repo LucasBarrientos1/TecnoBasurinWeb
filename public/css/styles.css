@@ -1321,3 +1321,36 @@ nav ul li a, .user-welcome { white-space: nowrap; }
 /* En el celular se oculta el "Hola, nombre" (queda el avatar) para que el encabezado no crezca */
 @media screen and (max-width: 768px) { .user-welcome { display: none; } }
 .avatar-opt span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Gestión: filtros, paginación, estados, formularios de perfil ---------- */
+.admin-filtros { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+.admin-filtros label { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 13px; }
+.admin-input { background: var(--card-bg-dark); color: var(--text-bright); border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 12px; font-size: 13px; min-width: 0; }
+.admin-input:focus { outline: none; border-color: var(--accent-green); }
+.admin-filtros input[type="search"] { flex: 1 1 260px; min-width: 220px; }
+.panel-table .admin-input[data-campo="nombre"] { width: 100%; min-width: 220px; }
+.panel-table .admin-input[data-campo="precio"] { width: 130px; }
+.admin-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+.admin-acciones .btn { padding: 8px 14px; font-size: 13px; }
+.paginacion { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 20px 0 5px; color: var(--text-muted); font-size: 14px; }
+.paginacion .btn { padding: 8px 14px; font-size: 13px; }
+.btn-danger { background: transparent !important; color: #ff6b6b !important; border: 1px solid #ff4d4d; }
+.btn-danger:hover { background: rgba(255,77,77,0.12) !important; box-shadow: none; }
+.btn:disabled { opacity: .4; cursor: not-allowed; transform: none; box-shadow: none; }
+.estado-badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; background: rgba(255,255,255,0.08); color: var(--text-bright-gray); }
+.estado-reservado { background: rgba(255,159,67,0.15); color: #ff9f43; }
+.estado-confirmado, .estado-enviado { background: rgba(0,170,255,0.15); color: #4db8ff; }
+.estado-entregado { background: rgba(0,255,127,0.12); color: var(--accent-green); }
+.estado-cancelado { background: rgba(255,77,77,0.15); color: #ff6b6b; }
+.perfil-form { max-width: 460px; }
+.perfil-form .btn { margin-top: 4px; }
+.form-msg { margin-top: 12px; font-size: 14px; min-height: 20px; }
+.form-msg.ok { color: var(--accent-green); }
+.form-msg.error { color: #ff6b6b; }
+.zona-peligro { border: 1px solid rgba(255,77,77,0.4); border-radius: 12px; padding: 20px; max-width: 520px; }
+.zona-peligro > p { color: var(--text-bright-gray); font-size: 14px; line-height: 1.6; margin-bottom: 16px; }
+@media screen and (max-width: 600px) {
+    .admin-filtros > * { flex: 1 1 100%; }
+    .admin-filtros label { justify-content: space-between; }
+    .paginacion { gap: 8px; font-size: 13px; }
+}

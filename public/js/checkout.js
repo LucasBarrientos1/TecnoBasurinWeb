@@ -126,5 +126,6 @@
         if (byId('f-email')) byId('f-email').value = sessionStorage.getItem('emailUsuario') || '';
     }
     renderResumen();
+    document.addEventListener('carrito-actualizado', renderResumen); // por si cambia un precio mientras se ve el resumen
     cargarProvincias();
 })();

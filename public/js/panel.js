@@ -124,12 +124,104 @@ async function cargarComunidad() {
 
 document.querySelectorAll('.panel-tab').forEach(btn => btn.addEventListener('click', () => {
     document.querySelectorAll('.panel-tab').forEach(b => b.classList.toggle('active', b === btn));
-    ['contenedor', 'comunidad', 'perfil'].forEach(t => { byId('tab-' + t).hidden = btn.dataset.tab !== t; });
+    ['contenedor', 'comunidad', 'pedidos', 'perfil'].forEach(t => { byId('tab-' + t).hidden = btn.dataset.tab !== t; });
     if (btn.dataset.tab === 'comunidad') cargarComunidad();
+    if (btn.dataset.tab === 'pedidos') cargarMisPedidos();
 }));
 
 pintarAvatar();
 // Sincroniza con el servidor (por si la sesión se abrió antes de existir los avatares o se cambió desde otro dispositivo)
 api('/me', { auth: true }).then(m => {
     if (m && m.avatar) { avatarActual = m.avatar; sessionStorage.setItem('avatarUsuario', m.avatar); pintarAvatar(); }
+    if (m) { byId('perfil-nombre').value = m.nombre || ''; byId('perfil-email').value = m.email || ''; }
 }).catch(() => {});
+
+
+// ---------- mis pedidos ----------
+const pagoTexto = p => ({ approved: 'pagado', pending: 'pendiente de pago', in_process: 'en proceso', rejected: 'rechazado' }[p] || 'sin pagar');
+const fechaHora = t => new Date(t).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+
+async function cargarMisPedidos() {
+    const cuerpo = byId('mis-pedidos');
+    try {
+        const { pedidos } = await api('/mis-pedidos', { auth: true });
+        cuerpo.innerHTML = pedidos.map(p => {
+            const pagado = p.pago_estado === 'approved';
+            const abierto = p.estado === 'reservado' && !pagado;
+            return `<tr>
+                <td><strong>${esc(p.id)}</strong></td>
+                <td>${fechaHora(p.creado)}</td>
+                <td>${p.items.map(i => `${esc(i.nombre)} x${esc(i.cantidad)}`).join('<br>')}<br><small>${esc(p.calle)}, ${p.localidad ? esc(p.localidad) + ', ' : ''}${esc(p.provincia)}</small></td>
+                <td>${formatPrice(p.total)}</td>
+                <td><span class="estado-badge estado-${esc(p.estado)}">${esc(p.estado)}</span><br><small>Pago: ${pagoTexto(p.pago_estado)}</small></td>
+                <td class="admin-acciones">${abierto ? `
+                    <button type="button" class="btn" data-pagar="${esc(p.id)}">Pagar ahora</button>
+                    <button type="button" class="btn btn-danger" data-cancelar="${esc(p.id)}">Cancelar</button>` : '<small>—</small>'}</td>
+            </tr>`;
+        }).join('') || '<tr><td colspan="6" class="panel-empty">Todavía no hiciste ninguna reserva con tu sesión iniciada. <a href="producto.html" style="color:var(--accent-green);">Ver el producto</a></td></tr>';
+    } catch (err) {
+        cuerpo.innerHTML = '<tr><td colspan="6" class="panel-empty">No se pudieron cargar tus pedidos.</td></tr>';
+    }
+}
+
+byId('mis-pedidos').addEventListener('click', async e => {
+    const pagar = e.target.closest('[data-pagar]');
+    const cancelar = e.target.closest('[data-cancelar]');
+    try {
+        if (pagar) {
+            pagar.disabled = true;
+            const { url } = await api('/pagos/preferencia', { method: 'POST', body: { pedido_id: pagar.dataset.pagar } });
+            location.href = url; // página de pago de Mercado Pago
+        } else if (cancelar) {
+            if (!confirm('¿Cancelar el pedido ' + cancelar.dataset.cancelar + '?')) return;
+            await api('/mis-pedidos/' + encodeURIComponent(cancelar.dataset.cancelar) + '/cancelar', { method: 'POST', auth: true });
+            await cargarMisPedidos();
+        }
+    } catch (err) {
+        alert(err.message);
+        cargarMisPedidos();
+    }
+});
+
+// ---------- perfil: nombre, contraseña y eliminar cuenta ----------
+function aviso(id, texto, ok) {
+    const el = byId(id);
+    el.textContent = texto;
+    el.className = 'form-msg ' + (ok ? 'ok' : 'error');
+}
+
+byId('perfil-nombre').value = sessionStorage.getItem('nombreUsuario') || '';
+byId('perfil-email').value = sessionStorage.getItem('emailUsuario') || '';
+
+byId('form-datos').addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+        const r = await api('/perfil', { method: 'PUT', auth: true, body: { nombre: byId('perfil-nombre').value } });
+        sessionStorage.setItem('token', r.token); // el token lleva el nombre: se renueva
+        sessionStorage.setItem('nombreUsuario', r.nombre);
+        byId('panel-title').textContent = 'Panel de ' + r.nombre;
+        document.querySelectorAll('.user-welcome').forEach(el => { el.textContent = 'Hola, ' + r.nombre; });
+        aviso('msg-datos', 'Nombre actualizado.', true);
+    } catch (err) { aviso('msg-datos', err.message, false); }
+});
+
+byId('form-password').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (byId('pw-nueva').value !== byId('pw-repetir').value) return aviso('msg-password', 'Las contraseñas nuevas no coinciden.', false);
+    try {
+        await api('/perfil/password', { method: 'PUT', auth: true, body: { actual: byId('pw-actual').value, nueva: byId('pw-nueva').value } });
+        e.target.reset();
+        aviso('msg-password', 'Contraseña actualizada. Te enviamos un aviso por correo.', true);
+    } catch (err) { aviso('msg-password', err.message, false); }
+});
+
+byId('form-eliminar').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!confirm('¿Eliminar tu cuenta definitivamente? No se puede deshacer.')) return;
+    try {
+        await api('/perfil', { method: 'DELETE', auth: true, body: { password: byId('del-password').value } });
+        sessionStorage.clear();
+        alert('Tu cuenta fue eliminada.');
+        location.href = 'index.html';
+    } catch (err) { aviso('msg-eliminar', err.message, false); }
+});

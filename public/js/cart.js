@@ -1,4 +1,4 @@
-const PRODUCTO_PRECIO = 410000;
+let PRODUCTO_PRECIO = 410000; // valor inicial; se actualiza con el precio vigente que informa el servidor
 const PRODUCTO_NOMBRE = "Contenedor Automatizado TecnoBasurin V1";
 const CART_KEY = 'tecnobasurin_cart';
 let cart = [];
@@ -19,6 +19,32 @@ function initCart() {
         cart = [];
     }
     actualizarInterfazCarrito();
+    sincronizarPrecios();
+}
+
+// Pide al servidor los productos activos y sus precios vigentes (los define el administrador).
+// Actualiza el carrito, el precio de la página del producto y deshabilita la compra si el producto ya no se vende.
+// Si no hay conexión, se siguen usando los precios guardados (el servidor igual cobra el precio real).
+async function sincronizarPrecios() {
+    try {
+        const r = await fetch('/api/productos');
+        if (!r.ok) return;
+        const { productos } = await r.json();
+        const vigentes = new Map(productos.map(p => [p.nombre, Number(p.precio)]));
+        let cambio = false;
+        cart = cart.filter(i => vigentes.has(i.nombre) || !(cambio = true));
+        cart.forEach(i => { const p = vigentes.get(i.nombre); if (p !== i.precio) { i.precio = p; cambio = true; } });
+        if (vigentes.has(PRODUCTO_NOMBRE)) PRODUCTO_PRECIO = vigentes.get(PRODUCTO_NOMBRE);
+        const precioEl = document.getElementById('producto-precio');
+        if (precioEl && vigentes.has(PRODUCTO_NOMBRE)) precioEl.textContent = PRODUCTO_PRECIO.toLocaleString('es-AR') + ' ARS';
+        const btn = document.getElementById('btn-agregar');
+        if (btn && !vigentes.has(PRODUCTO_NOMBRE)) { btn.disabled = true; btn.style.opacity = '.5'; btn.style.cursor = 'not-allowed'; btn.textContent = 'Producto no disponible por el momento'; }
+        if (cambio) {
+            guardarCarrito();
+            actualizarInterfazCarrito();
+            document.dispatchEvent(new CustomEvent('carrito-actualizado'));
+        }
+    } catch (e) { /* sin conexión: se usan los precios guardados */ }
 }
 
 function toggleCart() {

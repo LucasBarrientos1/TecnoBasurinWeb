@@ -13,23 +13,51 @@
         <div class="panel-top">
             <div>
                 <h1 class="section-title">Administración</h1>
-                <p class="section-subtitle">Ventas y cuentas de usuarios</p>
+                <p class="section-subtitle">Ventas, productos, cuentas y registro de cambios</p>
             </div>
             <span class="panel-chip">Modo administrador</span>
         </div>
 
         <div class="admin-tabs">
             <button class="admin-tab active" data-tab="ventas">Ventas</button>
+            <button class="admin-tab" data-tab="productos">Productos</button>
             <button class="admin-tab" data-tab="usuarios">Usuarios</button>
+            <button class="admin-tab" data-tab="auditoria">Auditoría</button>
         </div>
 
         <section id="tab-ventas">
             <div class="panel-stats" id="admin-resumen"></div>
             <h2 class="panel-h2">Pedidos</h2>
+            <form class="admin-filtros" id="filtros-ventas">
+                <input type="search" id="f-q" class="admin-input" placeholder="Buscar por pedido, nombre o correo" maxlength="100" aria-label="Buscar pedidos">
+                <select id="f-estado" class="admin-select" aria-label="Filtrar por estado"><option value="">Todos los estados</option></select>
+                <label>Desde <input type="date" id="f-desde" class="admin-input"></label>
+                <label>Hasta <input type="date" id="f-hasta" class="admin-input"></label>
+                <button type="submit" class="btn">Filtrar</button>
+                <button type="button" class="btn panel-btn-ghost" id="f-limpiar">Limpiar</button>
+                <button type="button" class="btn panel-btn-ghost" id="f-csv">Exportar CSV</button>
+            </form>
+            <p class="panel-empty" id="ventas-info" role="status"></p>
             <div class="panel-table-wrap"><table class="panel-table">
                 <thead><tr><th>Pedido</th><th>Fecha</th><th>Cliente</th><th>Productos</th><th>Total</th><th>Estado</th></tr></thead>
                 <tbody id="admin-pedidos"></tbody>
             </table></div>
+            <div class="paginacion" id="ventas-pag"></div>
+        </section>
+
+        <section id="tab-productos" hidden>
+            <h2 class="panel-h2">Productos</h2>
+            <p class="panel-empty" style="margin-bottom:12px;">El sitio muestra y cobra el precio de esta tabla. Un producto desactivado no se puede comprar. Los pedidos ya hechos no cambian.</p>
+            <form class="admin-filtros" id="form-producto">
+                <input type="text" id="p-nombre" class="admin-input" placeholder="Nombre del producto" maxlength="150" required aria-label="Nombre del producto nuevo">
+                <input type="number" id="p-precio" class="admin-input" placeholder="Precio en ARS" min="1" step="0.01" required aria-label="Precio del producto nuevo">
+                <button type="submit" class="btn">Agregar producto</button>
+            </form>
+            <div class="panel-table-wrap"><table class="panel-table">
+                <thead><tr><th>Nombre</th><th>Precio (ARS)</th><th>Activo</th><th>Acciones</th></tr></thead>
+                <tbody id="admin-productos"></tbody>
+            </table></div>
+            <p class="panel-empty" style="margin-top:12px;">La página del producto muestra hoy el "Contenedor Automatizado TecnoBasurin V1": cambiar su precio o desactivarlo se refleja en el sitio. Si le cambiás el nombre, la página deja de encontrarlo.</p>
         </section>
 
         <section id="tab-usuarios" hidden>
@@ -39,6 +67,16 @@
                 <thead><tr><th>Nombre</th><th>Correo</th><th>Registro</th><th>Rol</th></tr></thead>
                 <tbody id="admin-usuarios"></tbody>
             </table></div>
+        </section>
+
+        <section id="tab-auditoria" hidden>
+            <h2 class="panel-h2">Registro de cambios</h2>
+            <p class="panel-empty" style="margin-bottom:12px;">Quién hizo cada cambio: roles, estados de pedidos, productos y exportaciones de ventas.</p>
+            <div class="panel-table-wrap"><table class="panel-table">
+                <thead><tr><th>Fecha</th><th>Quién</th><th>Acción</th><th>Detalle</th></tr></thead>
+                <tbody id="admin-auditoria"></tbody>
+            </table></div>
+            <div class="paginacion" id="auditoria-pag"></div>
         </section>
     </div>
 </main>

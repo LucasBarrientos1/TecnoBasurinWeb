@@ -54,8 +54,9 @@ function auth(required) {
 function requireAdmin(req, res, next) {
     auth(true)(req, res, async () => {
         try {
-            const { rows } = await pool.query('SELECT rol FROM usuarios WHERE id = $1', [req.user.id]);
+            const { rows } = await pool.query('SELECT rol, nombre FROM usuarios WHERE id = $1', [req.user.id]);
             if (!rows[0] || rows[0].rol !== 'admin') return res.status(403).json({ error: 'No tenés permiso para esta sección.' });
+            req.adminNombre = rows[0].nombre;
             next();
         } catch (err) {
             console.error(err);
@@ -63,6 +64,22 @@ function requireAdmin(req, res, next) {
         }
     });
 }
+
+// Registro de auditoría: guarda quién hizo cada cambio en la administración. Si falla, no corta la operación.
+async function auditar(req, accion, detalle) {
+    try {
+        await pool.query('INSERT INTO auditoria (usuario_id, usuario_nombre, accion, detalle) VALUES ($1,$2,$3,$4)',
+            [req.user.id, req.adminNombre || req.user.nombre || '', accion, String(detalle || '').slice(0, 500)]);
+    } catch (err) { console.error('No se pudo registrar la auditoría:', err); }
+}
+
+// Paginación común: ?page=1&limit=20 (máximo 100 por página).
+function pagina(q, porDefecto = 20) {
+    const limit = Math.min(Math.max(parseInt(q.limit, 10) || porDefecto, 1), 100);
+    const page = Math.max(parseInt(q.page, 10) || 1, 1);
+    return { limit, page, offset: (page - 1) * limit };
+}
+const infoPagina = (page, limit, total) => ({ page, limit, total, paginas: Math.max(Math.ceil(total / limit), 1) });
 
 // ---------- registro / login ----------
 app.post('/api/registro', wrap(async (req, res) => {
@@ -194,8 +211,8 @@ app.post('/api/pedidos', auth(false), wrap(async (req, res) => {
         for (const it of items) {
             const cantidad = parseInt(it.cantidad, 10);
             if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > 100) throw Object.assign(new Error('Cantidad inválida.'), { status: 400 });
-            const p = await client.query('SELECT nombre, precio FROM productos WHERE nombre = $1', [str(it.nombre, 150)]);
-            if (!p.rows[0]) throw Object.assign(new Error('Producto inexistente.'), { status: 400 });
+            const p = await client.query('SELECT nombre, precio FROM productos WHERE nombre = $1 AND activo', [str(it.nombre, 150)]);
+            if (!p.rows[0]) throw Object.assign(new Error('Ese producto ya no está disponible.'), { status: 400 });
             const precio = Number(p.rows[0].precio);
             total += precio * cantidad;
             lineas.push({ nombre: p.rows[0].nombre, precio, cantidad });
@@ -398,23 +415,98 @@ app.put('/api/admin/usuarios/:id/rol', requireAdmin, wrap(async (req, res) => {
     if (!Number.isInteger(id) || !['usuario', 'admin'].includes(rol)) return res.status(400).json({ error: 'Datos inválidos.' });
     // Un admin no puede quitarse el rol a sí mismo: así siempre queda al menos uno.
     if (id === req.user.id && rol !== 'admin') return res.status(400).json({ error: 'No podés quitarte el rol de administrador a vos mismo.' });
-    const r = await pool.query('UPDATE usuarios SET rol = $1 WHERE id = $2', [rol, id]);
+    const r = await pool.query(
+        `UPDATE usuarios u SET rol = $1
+         FROM (SELECT id, rol AS anterior FROM usuarios WHERE id = $2) o
+         WHERE u.id = o.id
+         RETURNING u.nombre, o.anterior`, [rol, id]);
     if (!r.rowCount) return res.status(404).json({ error: 'Usuario no encontrado.' });
+    if (r.rows[0].anterior !== rol) await auditar(req, 'usuario.rol', `${r.rows[0].nombre} (#${id}): ${r.rows[0].anterior} → ${rol}`);
     res.json({ ok: true });
 }));
 
+// Filtros de la lista de ventas: ?estado=&q=&desde=YYYY-MM-DD&hasta=YYYY-MM-DD (las fechas se toman en hora argentina).
+const fechaOk = f => /^\d{4}-\d{2}-\d{2}$/.test(f) && !Number.isNaN(Date.parse(f));
+const DIA_ARG = "(p.creado AT TIME ZONE 'America/Argentina/Buenos_Aires')::date";
+function filtrosVentas(q) {
+    const where = [];
+    const params = [];
+    const estado = str(q.estado, 20);
+    if (estado) {
+        if (!ESTADOS_PEDIDO.includes(estado)) return { error: 'Estado inválido.' };
+        params.push(estado); where.push(`p.estado = $${params.length}`);
+    }
+    const texto = str(q.q, 100);
+    if (texto) {
+        params.push('%' + texto.replace(/[\\%_]/g, '\\$&') + '%');
+        const n = params.length;
+        where.push(`(p.id ILIKE $${n} OR p.nombre ILIKE $${n} OR p.email ILIKE $${n})`);
+    }
+    const desde = str(q.desde, 10);
+    if (desde) {
+        if (!fechaOk(desde)) return { error: 'La fecha "desde" es inválida.' };
+        params.push(desde); where.push(`${DIA_ARG} >= $${params.length}::date`);
+    }
+    const hasta = str(q.hasta, 10);
+    if (hasta) {
+        if (!fechaOk(hasta)) return { error: 'La fecha "hasta" es inválida.' };
+        params.push(hasta); where.push(`${DIA_ARG} <= $${params.length}::date`);
+    }
+    return { where: where.length ? 'WHERE ' + where.join(' AND ') : '', params, desde, hasta, estado, texto };
+}
+
 app.get('/api/admin/ventas', requireAdmin, wrap(async (req, res) => {
+    const f = filtrosVentas(req.query);
+    if (f.error) return res.status(400).json({ error: f.error });
+    const { limit, page, offset } = pagina(req.query);
     const resumen = await pool.query(
         `SELECT COUNT(*) FILTER (WHERE estado <> 'cancelado')::int AS cantidad,
                 COALESCE(SUM(total) FILTER (WHERE estado <> 'cancelado'), 0) AS total
          FROM pedidos`);
+    const filtrado = await pool.query(
+        `SELECT COUNT(*)::int AS cantidad, COALESCE(SUM(p.total) FILTER (WHERE p.estado <> 'cancelado'), 0) AS total
+         FROM pedidos p ${f.where}`, f.params);
     const { rows } = await pool.query(
         `SELECT p.id, p.nombre, p.email, p.telefono, p.calle, p.localidad, p.provincia, p.cp, p.total, p.estado, p.pago_estado, p.creado,
-                COALESCE(json_agg(json_build_object('nombre', i.nombre, 'cantidad', i.cantidad, 'precio', i.precio))
-                         FILTER (WHERE i.id IS NOT NULL), '[]') AS items
-         FROM pedidos p LEFT JOIN pedido_items i ON i.pedido_id = p.id
-         GROUP BY p.id ORDER BY p.creado DESC LIMIT 200`);
-    res.json({ resumen: resumen.rows[0], pedidos: rows, estados: ESTADOS_PEDIDO });
+                COALESCE((SELECT json_agg(json_build_object('nombre', i.nombre, 'cantidad', i.cantidad, 'precio', i.precio) ORDER BY i.id)
+                          FROM pedido_items i WHERE i.pedido_id = p.id), '[]') AS items
+         FROM pedidos p ${f.where}
+         ORDER BY p.creado DESC LIMIT $${f.params.length + 1} OFFSET $${f.params.length + 2}`,
+        [...f.params, limit, offset]);
+    res.json({
+        resumen: resumen.rows[0], filtrado: filtrado.rows[0], pedidos: rows, estados: ESTADOS_PEDIDO,
+        pagina: infoPagina(page, limit, filtrado.rows[0].cantidad)
+    });
+}));
+
+// Exporta a CSV (para Excel) los pedidos que coinciden con los mismos filtros. Máximo 5000 filas.
+// Las celdas que empiezan con = + - @ se neutralizan para que Excel no las ejecute como fórmulas.
+const csvCelda = v => {
+    let t = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+    return '"' + t.replace(/"/g, '""') + '"';
+};
+app.get('/api/admin/ventas.csv', requireAdmin, wrap(async (req, res) => {
+    const f = filtrosVentas(req.query);
+    if (f.error) return res.status(400).json({ error: f.error });
+    const { rows } = await pool.query(
+        `SELECT p.id, p.creado, p.nombre, p.email, p.telefono, p.calle, p.depto, p.localidad, p.provincia, p.cp,
+                p.total, p.estado, p.pago_estado,
+                COALESCE((SELECT string_agg(i.nombre || ' x' || i.cantidad, ' | ' ORDER BY i.id)
+                          FROM pedido_items i WHERE i.pedido_id = p.id), '') AS productos
+         FROM pedidos p ${f.where} ORDER BY p.creado DESC LIMIT 5000`, f.params);
+    const cab = ['Pedido', 'Fecha', 'Cliente', 'Correo', 'Teléfono', 'Calle', 'Depto', 'Localidad', 'Provincia', 'CP', 'Productos', 'Total', 'Estado', 'Pago'];
+    const fecha = t => new Date(t).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' });
+    const lineas = [cab.map(csvCelda).join(';')].concat(rows.map(r => [
+        r.id, fecha(r.creado), r.nombre, r.email, r.telefono, r.calle, r.depto, r.localidad, r.provincia, r.cp,
+        r.productos, Number(r.total).toFixed(2).replace('.', ','), r.estado, r.pago_estado || 'sin pagar'
+    ].map(csvCelda).join(';')));
+    await auditar(req, 'ventas.exportar', `${rows.length} pedidos (estado: ${f.estado || 'todos'}, búsqueda: ${f.texto || '-'}, desde: ${f.desde || '-'}, hasta: ${f.hasta || '-'})`);
+    res.set({
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="ventas-tecnobasurin-${new Date().toISOString().slice(0, 10)}.csv"`
+    });
+    res.send('\uFEFF' + lineas.join('\r\n')); // el BOM hace que Excel respete los acentos
 }));
 
 app.put('/api/admin/pedidos/:id/estado', requireAdmin, wrap(async (req, res) => {
@@ -427,12 +519,183 @@ app.put('/api/admin/pedidos/:id/estado', requireAdmin, wrap(async (req, res) => 
          RETURNING p.id, p.nombre, p.email, o.anterior`, [estado, str(req.params.id, 30)]);
     if (!r.rowCount) return res.status(404).json({ error: 'Pedido no encontrado.' });
     if (r.rows[0].anterior !== estado) { // solo avisa si el estado realmente cambió
+        await auditar(req, 'pedido.estado', `${r.rows[0].id}: ${r.rows[0].anterior} → ${estado}`);
         await enviarEstadoPedido({ id: r.rows[0].id, nombre: r.rows[0].nombre, email: r.rows[0].email, estado });
     }
     res.json({ ok: true });
 }));
 
+// ---------- productos ----------
+const ID_NUM = /^\d{1,9}$/;
+const precioOk = v => { const n = Number(v); return Number.isFinite(n) && n > 0 && n < 1e9 ? Math.round(n * 100) / 100 : null; };
+
+// Público: solo los productos activos (el sitio los usa para mostrar el precio vigente).
+app.get('/api/productos', wrap(async (req, res) => {
+    const { rows } = await pool.query('SELECT id, nombre, precio FROM productos WHERE activo ORDER BY id');
+    res.set('Cache-Control', 'no-store');
+    res.json({ productos: rows });
+}));
+
+app.get('/api/admin/productos', requireAdmin, wrap(async (req, res) => {
+    const { rows } = await pool.query('SELECT id, nombre, precio, activo FROM productos ORDER BY id');
+    res.json({ productos: rows });
+}));
+
+app.post('/api/admin/productos', requireAdmin, wrap(async (req, res) => {
+    const nombre = str(req.body.nombre, 150);
+    const precio = precioOk(req.body.precio);
+    if (!nombre) return res.status(400).json({ error: 'Escribí el nombre del producto.' });
+    if (precio === null) return res.status(400).json({ error: 'El precio debe ser un número mayor a 0.' });
+    let id;
+    try {
+        const r = await pool.query('INSERT INTO productos (nombre, precio) VALUES ($1,$2) RETURNING id', [nombre, precio]);
+        id = r.rows[0].id;
+    } catch (e) {
+        if (e.code === '23505') return res.status(409).json({ error: 'Ya existe un producto con ese nombre.' });
+        throw e;
+    }
+    await auditar(req, 'producto.crear', `${nombre} (#${id}) a $${precio}`);
+    res.status(201).json({ ok: true, id });
+}));
+
+app.put('/api/admin/productos/:id', requireAdmin, wrap(async (req, res) => {
+    if (!ID_NUM.test(req.params.id)) return res.status(400).json({ error: 'Producto inválido.' });
+    const id = parseInt(req.params.id, 10);
+    const antes = await pool.query('SELECT nombre, precio, activo FROM productos WHERE id = $1', [id]);
+    if (!antes.rows[0]) return res.status(404).json({ error: 'Producto no encontrado.' });
+    const cambios = [];
+    const params = [];
+    const detalle = [];
+    if (req.body.nombre !== undefined) {
+        const nombre = str(req.body.nombre, 150);
+        if (!nombre) return res.status(400).json({ error: 'El nombre no puede quedar vacío.' });
+        params.push(nombre); cambios.push(`nombre = $${params.length}`);
+        if (nombre !== antes.rows[0].nombre) detalle.push(`nombre: ${antes.rows[0].nombre} → ${nombre}`);
+    }
+    if (req.body.precio !== undefined) {
+        const precio = precioOk(req.body.precio);
+        if (precio === null) return res.status(400).json({ error: 'El precio debe ser un número mayor a 0.' });
+        params.push(precio); cambios.push(`precio = $${params.length}`);
+        if (precio !== Number(antes.rows[0].precio)) detalle.push(`precio: $${Number(antes.rows[0].precio)} → $${precio}`);
+    }
+    if (req.body.activo !== undefined) {
+        if (typeof req.body.activo !== 'boolean') return res.status(400).json({ error: 'Dato inválido.' });
+        params.push(req.body.activo); cambios.push(`activo = $${params.length}`);
+        if (req.body.activo !== antes.rows[0].activo) detalle.push(req.body.activo ? 'activado' : 'desactivado');
+    }
+    if (!cambios.length) return res.status(400).json({ error: 'No hay nada para cambiar.' });
+    params.push(id);
+    try {
+        await pool.query(`UPDATE productos SET ${cambios.join(', ')} WHERE id = $${params.length}`, params);
+    } catch (e) {
+        if (e.code === '23505') return res.status(409).json({ error: 'Ya existe un producto con ese nombre.' });
+        throw e;
+    }
+    if (detalle.length) await auditar(req, 'producto.editar', `${antes.rows[0].nombre} (#${id}): ${detalle.join(', ')}`);
+    res.json({ ok: true });
+}));
+
+// Los pedidos ya hechos no se ven afectados: guardan su propia copia del nombre y el precio.
+app.delete('/api/admin/productos/:id', requireAdmin, wrap(async (req, res) => {
+    if (!ID_NUM.test(req.params.id)) return res.status(400).json({ error: 'Producto inválido.' });
+    const id = parseInt(req.params.id, 10);
+    const r = await pool.query('DELETE FROM productos WHERE id = $1 RETURNING nombre', [id]);
+    if (!r.rowCount) return res.status(404).json({ error: 'Producto no encontrado.' });
+    await auditar(req, 'producto.eliminar', `${r.rows[0].nombre} (#${id})`);
+    res.json({ ok: true });
+}));
+
+// ---------- registro de auditoría ----------
+app.get('/api/admin/auditoria', requireAdmin, wrap(async (req, res) => {
+    const { limit, page, offset } = pagina(req.query, 25);
+    const total = (await pool.query('SELECT COUNT(*)::int AS n FROM auditoria')).rows[0].n;
+    const { rows } = await pool.query(
+        'SELECT id, usuario_nombre, accion, detalle, creado FROM auditoria ORDER BY creado DESC, id DESC LIMIT $1 OFFSET $2', [limit, offset]);
+    res.json({ registros: rows, pagina: infoPagina(page, limit, total) });
+}));
+
+// ---------- mis pedidos (cada usuario ve solo los suyos) ----------
+// Solo aparecen los pedidos hechos con la sesión iniciada. No se busca por correo: como el correo no se verifica,
+// alguien podría registrarse con el mail de otra persona y ver sus compras.
+app.get('/api/mis-pedidos', auth(true), wrap(async (req, res) => {
+    const { rows } = await pool.query(
+        `SELECT p.id, p.total, p.estado, p.pago_estado, p.creado, p.calle, p.localidad, p.provincia, p.cp,
+                COALESCE((SELECT json_agg(json_build_object('nombre', i.nombre, 'cantidad', i.cantidad, 'precio', i.precio) ORDER BY i.id)
+                          FROM pedido_items i WHERE i.pedido_id = p.id), '[]') AS items
+         FROM pedidos p WHERE p.usuario_id = $1 ORDER BY p.creado DESC LIMIT 50`, [req.user.id]);
+    res.json({ pedidos: rows });
+}));
+
+// Solo se puede cancelar un pedido propio que sigue "reservado" y todavía no tiene un pago aprobado.
+app.post('/api/mis-pedidos/:id/cancelar', auth(true), wrap(async (req, res) => {
+    const id = str(req.params.id, 30);
+    if (!ID_PEDIDO.test(id)) return res.status(400).json({ error: 'Pedido inválido.' });
+    const p = await pool.query('SELECT estado, pago_estado FROM pedidos WHERE id = $1 AND usuario_id = $2', [id, req.user.id]);
+    if (!p.rows[0]) return res.status(404).json({ error: 'Pedido no encontrado.' });
+    const noSePuede = () => res.status(409).json({ error: 'Este pedido ya no se puede cancelar desde acá. Escribinos desde la página de contacto.' });
+    if (p.rows[0].estado !== 'reservado' || p.rows[0].pago_estado === 'approved') return noSePuede();
+    const r = await pool.query(
+        `UPDATE pedidos SET estado = 'cancelado'
+         WHERE id = $1 AND usuario_id = $2 AND estado = 'reservado' AND pago_estado IS DISTINCT FROM 'approved'
+         RETURNING id, nombre, email`, [id, req.user.id]);
+    if (!r.rowCount) return noSePuede();
+    try { await enviarEstadoPedido({ id: r.rows[0].id, nombre: r.rows[0].nombre, email: r.rows[0].email, estado: 'cancelado' }); }
+    catch (err) { console.error('Error enviando mail de cancelación:', err); }
+    res.json({ ok: true });
+}));
+
+// ---------- perfil: datos, contraseña y eliminación de la cuenta ----------
+// Si la contraseña actual es incorrecta se responde 403 (no 401), porque el navegador cierra la sesión ante un 401.
+app.put('/api/perfil', auth(true), wrap(async (req, res) => {
+    const nombre = str(req.body.nombre, 100);
+    if (!nombre) return res.status(400).json({ error: 'Escribí tu nombre.' });
+    const r = await pool.query('UPDATE usuarios SET nombre = $1 WHERE id = $2 RETURNING nombre', [nombre, req.user.id]);
+    if (!r.rowCount) return res.status(401).json({ error: 'Tu sesión expiró. Volvé a iniciar sesión.' });
+    const token = jwt.sign({ id: req.user.id, nombre }, JWT_SECRET, { expiresIn: '8h' }); // el token lleva el nombre: se renueva
+    res.json({ ok: true, nombre, token });
+}));
+
+app.put('/api/perfil/password', auth(true), wrap(async (req, res) => {
+    const actual = typeof req.body.actual === 'string' ? req.body.actual : '';
+    const nueva = typeof req.body.nueva === 'string' ? req.body.nueva : '';
+    if (nueva.length < 8) return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 8 caracteres.' });
+    if (nueva.length > 200) return res.status(400).json({ error: 'La nueva contraseña es demasiado larga.' });
+    if (nueva === actual) return res.status(400).json({ error: 'La nueva contraseña tiene que ser distinta de la actual.' });
+    const u = await pool.query('SELECT nombre, email, password_hash FROM usuarios WHERE id = $1', [req.user.id]);
+    if (!u.rows[0]) return res.status(401).json({ error: 'Tu sesión expiró. Volvé a iniciar sesión.' });
+    if (!(await bcrypt.compare(actual, u.rows[0].password_hash))) return res.status(403).json({ error: 'La contraseña actual es incorrecta.' });
+    const hash = await bcrypt.hash(nueva, 10);
+    await pool.query('UPDATE usuarios SET password_hash = $1 WHERE id = $2', [hash, req.user.id]);
+    await pool.query('UPDATE recuperaciones SET usado = true WHERE usuario_id = $1 AND usado = false', [req.user.id]); // anula enlaces pendientes
+    try { await enviarContrasenaCambiada({ nombre: u.rows[0].nombre, email: u.rows[0].email, sitio: sitio() }); }
+    catch (err) { console.error('Error enviando mail de cambio de contraseña:', err); }
+    res.json({ ok: true });
+}));
+
+// Elimina la cuenta, sus solicitudes de recuperación y su estado del panel. Los pedidos se conservan (como registro de
+// ventas) pero quedan sin usuario asociado. El único administrador no puede eliminarse: siempre tiene que quedar uno.
+app.delete('/api/perfil', auth(true), wrap(async (req, res) => {
+    const password = typeof req.body.password === 'string' ? req.body.password : '';
+    const u = await pool.query('SELECT rol, password_hash FROM usuarios WHERE id = $1', [req.user.id]);
+    if (!u.rows[0]) return res.status(401).json({ error: 'Tu sesión expiró. Volvé a iniciar sesión.' });
+    if (!(await bcrypt.compare(password, u.rows[0].password_hash))) return res.status(403).json({ error: 'La contraseña es incorrecta.' });
+    if (u.rows[0].rol === 'admin') {
+        const n = await pool.query("SELECT COUNT(*)::int AS n FROM usuarios WHERE rol = 'admin'");
+        if (n.rows[0].n <= 1) return res.status(409).json({ error: 'Sos el único administrador. Dale ese rol a otra persona antes de eliminar tu cuenta.' });
+    }
+    await pool.query('DELETE FROM usuarios WHERE id = $1', [req.user.id]);
+    res.json({ ok: true });
+}));
+
 app.use('/api', (req, res) => res.status(404).json({ error: 'Ruta no encontrada.' }));
+
+// Si el cuerpo de la petición no es JSON válido (o es demasiado grande), express.json() falla antes de llegar a la ruta.
+// Sin este manejador Express responde con su página HTML por defecto y el cliente muestra "Error inesperado.".
+app.use((err, req, res, next) => {
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'El formato de los datos enviados es inválido.' });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'La solicitud es demasiado grande.' });
+    next(err);
+});
 
 if (require.main === module) {
     app.listen(PORT, () => console.log(`TecnoBasurin en http://localhost:${PORT}`));
