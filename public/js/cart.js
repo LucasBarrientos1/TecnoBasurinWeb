@@ -1,4 +1,4 @@
-const PRODUCTO_PRECIO = 140000;
+const PRODUCTO_PRECIO = 410000;
 const PRODUCTO_NOMBRE = "Contenedor Automatizado TecnoBasurin V1";
 const CART_KEY = 'tecnobasurin_cart';
 let cart = [];

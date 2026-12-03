@@ -72,5 +72,5 @@ CREATE TABLE IF NOT EXISTS panel_estado (
 -- OJO: el sitio muestra 140.000 ARS en producto.html pero cart.js usa 30000.
 -- El servidor cobra el precio de ESTA tabla. Ajustalo al valor correcto:
 INSERT INTO productos (nombre, precio)
-VALUES ('Contenedor Automatizado TecnoBasurin V1', 140000)
+VALUES ('Contenedor Automatizado TecnoBasurin V1', 410000)
 ON CONFLICT (nombre) DO NOTHING;
